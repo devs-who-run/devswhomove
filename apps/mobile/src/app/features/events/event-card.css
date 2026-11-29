@@ -1,0 +1,124 @@
+.card {
+  overflow: hidden;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.band {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  background-color: var(--surface-soft);
+}
+.band.cycling,
+.band.tennis {
+  background-color: var(--segment);
+}
+.tile {
+  width: 54px;
+  height: 58px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background-color: var(--surface);
+}
+.tile-month {
+  color: var(--brand-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+.tile-day {
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 800;
+}
+.when {
+  flex: 1;
+  gap: 2px;
+}
+.sport {
+  color: var(--brand-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.date {
+  color: var(--text);
+  font-size: 13px;
+}
+.body {
+  gap: 6px;
+  padding: 16px 18px 18px;
+}
+.title {
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 700;
+}
+.meta {
+  color: var(--text);
+  font-size: 13px;
+}
+.detail {
+  color: var(--text-soft);
+  font-size: 13px;
+}
+.capacity {
+  gap: 6px;
+  margin-top: 6px;
+}
+.capacity-text {
+  flex-direction: row;
+  justify-content: space-between;
+}
+.small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background-color: var(--metric);
+}
+.bar-fill {
+  height: 6px;
+  border-radius: 3px;
+  background-color: var(--brand);
+}
+.host-note {
+  margin-top: 8px;
+  color: var(--brand-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.button {
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 8px;
+  border-radius: 12px;
+}
+.button:disabled {
+  opacity: 0.6;
+}
+.primary {
+  background-color: var(--brand);
+}
+.outline {
+  border-width: 1px;
+  border-color: var(--border-strong);
+  background-color: var(--surface);
+}
+.label {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.on-brand {
+  color: var(--on-brand);
+}
