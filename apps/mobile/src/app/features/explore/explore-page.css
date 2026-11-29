@@ -154,7 +154,7 @@
   font-weight: 700;
 }
 .stats {
-  color: var(--metric);
+  color: var(--text-soft);
   font-size: 14px;
   font-weight: 600;
 }

@@ -50,3 +50,24 @@ png('monochrome-icon.png', svg(scaled(0.62, glyph.replace(/stroke="#[0-9a-f]{6}"
 
 // Splash: the mark on the brand colour, which app.json gives as the splash background.
 png('splash-icon.png', svg(scaled(0.9)), 1024);
+
+// Google Play feature graphic (1024x500): the horizontal lockup and a line of copy on brand green.
+const lockup = readFileSync(resolve(root, 'apps/web/public/brand/lockup_horizontal_dark.svg'), 'utf8');
+const fonts = ['DMSans-Regular.ttf', 'DMSans-SemiBold.ttf'].map(
+  (name) => new Uint8Array(readFileSync(resolve(root, 'libs/shared/design-tokens/fonts', name))),
+);
+const lockupBody = lockup.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+const feature = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500">
+  <rect width="1024" height="500" fill="${brand}"/>
+  <svg x="140" y="110" width="744" height="180" viewBox="0 0 786 190">${lockupBody}</svg>
+  <text x="512" y="352" text-anchor="middle" font-family="DM Sans" font-size="34" fill="#cfe0d5">Log runs, rides and walks. Move with other developers.</text>
+</svg>`;
+const storeOut = resolve(here, '../store');
+mkdirSync(storeOut, { recursive: true });
+writeFileSync(
+  resolve(storeOut, 'feature-graphic.png'),
+  new Resvg(feature, { fitTo: { mode: 'width', value: 1024 }, font: { fontBuffers: fonts, defaultFontFamily: 'DM Sans', loadSystemFonts: false } })
+    .render()
+    .asPng(),
+);
+console.log('wrote store/feature-graphic.png (1024x500)');
