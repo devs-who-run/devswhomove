@@ -124,6 +124,18 @@ describe('SettingsPage', () => {
     expect(opened).toEqual([`${TEST_API}/profile`, `${TEST_API}/agents`]);
   });
 
+  test('opens the privacy policy', async () => {
+    const { opened, user } = await setup();
+    await user.press(screen.getByRole('link', { name: 'Privacy policy' }));
+    expect(opened).toEqual([`${TEST_API}/privacy.html`]);
+  });
+
+  test('offers the privacy policy when signed out', async () => {
+    const { opened, user } = await setup({ token: null });
+    await user.press(screen.getByRole('link', { name: 'Privacy policy' }));
+    expect(opened).toEqual([`${TEST_API}/privacy.html`]);
+  });
+
   test('sign out clears the session and returns to the feed', async () => {
     const { api, navigation, session, user } = await setup();
     await user.press(screen.getByRole('button', { name: 'Sign out' }));

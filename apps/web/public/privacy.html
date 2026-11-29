@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy policy · Devs Who Move</title>
+    <meta
+      name="description"
+      content="What DevsWhoMove (devswhorun.dev and the mobile app) collects, why, who sees it, and how to export or delete it."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#234d3c" />
+    <link rel="icon" type="image/svg+xml" href="/brand/icon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://devswhorun.dev/privacy.html" />
+    <style>
+      /*
+       * Fonts: the same DM Sans and Manrope files the web app loads from Google Fonts. The
+       * @font-face rules are inlined (as the Angular build does) because the Worker's
+       * Content-Security-Policy allows font files from fonts.gstatic.com but no external stylesheets.
+       */
+      @font-face {
+        font-family: 'DM Sans';
+        font-style: normal;
+        font-weight: 400 700;
+        font-display: swap;
+        src: url(https://fonts.gstatic.com/s/dmsans/v17/rP2Yp2ywxg089UriI5-g4vlH9VoD8Cmcqbu0-K4.woff2)
+          format('woff2');
+        unicode-range:
+          U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+          U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      }
+      @font-face {
+        font-family: 'Manrope';
+        font-style: normal;
+        font-weight: 800;
+        font-display: swap;
+        src: url(https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggexSg.woff2)
+          format('woff2');
+        unicode-range:
+          U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+          U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      }
+
+      /* Colour tokens copied from libs/shared/design-tokens/src/tokens.css. */
+      :root {
+        --heading: 'Manrope', system-ui, sans-serif;
+        --page: #f6f7f3;
+        --text: #1f2d27;
+        --text-soft: #46544c;
+        --muted: #5f6b62;
+        --surface: #fff;
+        --surface-soft: #eef3e6;
+        --border: #e3e8df;
+        --brand: #234d3c;
+        --brand-text: #234d3c;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #0e1814;
+          --text: #edf3ee;
+          --text-soft: #c3d0c8;
+          --muted: #b3c2b8;
+          --surface: #16231d;
+          --surface-soft: #22352b;
+          --border: #2f4338;
+          --brand: #c9e88f;
+          --brand-text: #c9e88f;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--text);
+        font:
+          400 16px/1.65 'DM Sans',
+          system-ui,
+          sans-serif;
+      }
+      .wrap {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 24px 16px 64px;
+      }
+      header.top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text);
+        text-decoration: none;
+        font: 800 15px var(--heading);
+        letter-spacing: -0.5px;
+      }
+      .brand img {
+        width: 28px;
+        height: 28px;
+      }
+      .top a.back {
+        font-size: 14px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--heading);
+        font-weight: 800;
+        letter-spacing: -0.5px;
+        line-height: 1.25;
+      }
+      h1 {
+        font-size: clamp(28px, 6vw, 38px);
+        margin: 32px 0 8px;
+      }
+      h2 {
+        font-size: 21px;
+        margin: 40px 0 8px;
+      }
+      h3 {
+        font-size: 16px;
+        margin: 24px 0 4px;
+      }
+      p,
+      ul {
+        margin: 0 0 12px;
+      }
+      ul {
+        padding-left: 22px;
+      }
+      li {
+        margin: 4px 0;
+      }
+      a {
+        color: var(--brand-text);
+        text-underline-offset: 2px;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .lead {
+        color: var(--text-soft);
+        font-size: 17px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 18px;
+        margin: 16px 0;
+      }
+      .card > :last-child {
+        margin-bottom: 0;
+      }
+      nav.toc ol {
+        margin: 0;
+        padding-left: 22px;
+        columns: 2 220px;
+      }
+      code {
+        font-size: 0.92em;
+        background: var(--surface-soft);
+        padding: 1px 5px;
+        border-radius: 5px;
+        overflow-wrap: anywhere;
+      }
+      .table {
+        overflow-x: auto;
+        margin: 12px 0 16px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 15px;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      th {
+        font-weight: 600;
+        color: var(--text-soft);
+      }
+      footer {
+        margin-top: 48px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <a class="brand" href="/"><img src="/brand/icon.svg" alt="" />Devs Who Move</a>
+        <a class="back" href="/">Back to the app</a>
+      </header>
+
+      <main>
+        <h1>Privacy policy</h1>
+        <p class="meta">Effective date: 29 November 2026</p>
+        <p class="lead">
+          This policy explains what DevsWhoMove collects, why, who can see it, and how you can
+          export or delete it. It covers the website at devswhorun.dev and the DevsWhoMove apps for
+          Android and iOS. We have tried to keep it short and exact.
+        </p>
+
+        <nav class="toc card" aria-label="Contents">
+          <ol>
+            <li><a href="#who">Who we are</a></li>
+            <li><a href="#collect">What we collect</a></li>
+            <li><a href="#use">How we use it</a></li>
+            <li><a href="#public">Public and private</a></li>
+            <li><a href="#share">Who we share it with</a></li>
+            <li><a href="#cookies">Cookies and local storage</a></li>
+            <li><a href="#retention">How long we keep it</a></li>
+            <li><a href="#choices">Your choices and rights</a></li>
+            <li><a href="#children">Children</a></li>
+            <li><a href="#security">Security</a></li>
+            <li><a href="#changes">Changes</a></li>
+            <li><a href="#contact">Contact</a></li>
+          </ol>
+        </nav>
+
+        <h2 id="who">1. Who we are</h2>
+        <p>
+          DevsWhoMove ("we", "us") is an open-source community app for developers to log runs,
+          rides, walks and other activities, follow each other, and join events and clubs. The
+          source code is public at
+          <a href="https://github.com/devs-who-run/devswhomove"
+            >github.com/devs-who-run/devswhomove</a
+          >. The project maintainers decide how your data is used and are responsible for it.
+        </p>
+        <p>
+          We do not sell your data, we do not show ads, and neither the website nor the apps contain
+          advertising or tracking SDKs.
+        </p>
+
+        <h2 id="collect">2. What we collect</h2>
+
+        <h3>When you sign in</h3>
+        <p>
+          You sign in with GitHub or with a Bluesky / AT Protocol account. We never see your
+          password.
+        </p>
+        <ul>
+          <li>
+            <strong>GitHub:</strong> we ask GitHub for your public profile only: your GitHub user
+            ID, username, display name, avatar URL and bio. We don't ask for access to your
+            repositories, we don't store your email address, and we don't keep the GitHub access
+            token after sign-in.
+          </li>
+          <li>
+            <strong>Bluesky / AT Protocol:</strong> we store your DID (account identifier), handle,
+            display name, bio and avatar, and your chosen sports. We also store your OAuth session
+            with your Personal Data Server (PDS), encrypted, so we can write DevsWhoMove records to
+            your account. The permission you grant lets us read and write DevsWhoMove records
+            (<code>dev.devswhorun.*</code>) and your Bluesky profile record. We use the profile
+            permission only to update your display name and bio when you change them in DevsWhoMove.
+          </li>
+          <li>
+            <strong>Sessions:</strong> when you sign in we create a random session token and store
+            only a hash of it. On the web it lives in a cookie; in the mobile app it is kept in your
+            device's secure storage (iOS Keychain / Android Keystore).
+          </li>
+        </ul>
+
+        <h3>What you add</h3>
+        <ul>
+          <li>
+            <strong>Profile:</strong> name, bio, location (free text you type, GitHub accounts
+            only), sports, and whether your profile is public or private.
+          </li>
+          <li>
+            <strong>Activities:</strong> title, sport, date and time, duration, distance, notes,
+            visibility, and whether it was added on the web or by an agent.
+          </li>
+          <li>
+            <strong>Photos</strong> (GitHub accounts): one photo per activity. The web app
+            re-encodes photos before upload, and the server removes EXIF, XMP and other metadata, so
+            camera GPS data is not kept. Photos are stored in Cloudflare R2.
+          </li>
+          <li>
+            <strong>Routes</strong> (GitHub accounts, optional): if you attach a GPX, TCX or FIT
+            file to an activity, the file is read in your browser and never uploaded. Only a
+            simplified route is sent, with the start and end trimmed (500 m by default) to hide
+            places like your home. We also store the centre of the route, rounded to about 100 m, to
+            find routes near a place. Routes are hidden unless you choose to show them.
+          </li>
+          <li>
+            <strong>Social:</strong> who you follow, kudos you give, comments you write, clubs you
+            create or join.
+          </li>
+          <li>
+            <strong>Events:</strong> events you host (title, sport, time, location text,
+            description, level, capacity, optional conference name and link, optional club) and
+            events you join.
+          </li>
+          <li>
+            <strong>Agent tokens:</strong> if you create a token for an AI agent or the MCP server,
+            we store its name, permissions, creation and expiry dates, and a hash of the token
+            (never the token itself).
+          </li>
+        </ul>
+
+        <h3>Imports and integrations (GitHub accounts)</h3>
+        <ul>
+          <li>
+            <strong>Garmin, Apple Health and workout files:</strong> export files are read in your
+            browser. Only a summary of each workout is sent to us: sport, start time, duration,
+            distance, a title, and the provider's workout ID (to avoid duplicates). GPS tracks,
+            heart rate and other health samples are discarded on your device. Imported activities
+            are always private.
+          </li>
+          <li>
+            <strong>Strava:</strong> if you connect Strava, we ask for read access to your
+            activities (<code>activity:read_all</code>). We store your Strava athlete ID, the
+            granted scope, sync progress and your Strava tokens (encrypted). From each activity we
+            keep only its name, sport, start time, duration, distance and Strava ID. No GPS, photos
+            or heart rate. Strava imports are private. Strava also sends us webhook notices (for
+            example when you delete an activity or revoke access), which we store until they are
+            processed.
+          </li>
+        </ul>
+
+        <h3>Device location (Explore)</h3>
+        <ul>
+          <li>
+            The Explore page can use your location to show routes, people and events nearby. The web
+            app asks your browser and the mobile app asks your phone, and only if you allow it. The
+            position is rounded to about 1 km on your device before it is sent, is used for that
+            search only, and is not stored.
+          </li>
+          <li>
+            If you don't share a location, we use the approximate city and coordinates that
+            Cloudflare derives from your IP address, also rounded to about 1 km and not stored.
+          </li>
+          <li>
+            In the mobile app, a place name you type is turned into coordinates by your phone's
+            built-in geocoding service (provided by Apple on iOS and Google on Android).
+          </li>
+          <li>
+            To find mapped trails we ask OpenStreetMap's Overpass service for routes around a point
+            on a grid of about 5 km. That request comes from our server, so OpenStreetMap does not
+            see your IP address or exact position.
+          </li>
+        </ul>
+
+        <h3>Technical data</h3>
+        <ul>
+          <li>
+            <strong>Rate limiting:</strong> to stop abuse we count requests per IP address and per
+            account. We store a SHA-256 hash of a label containing your IP address (not the address
+            in plain text) with a counter for the current time window. A hashed IP address can still
+            be personal data, so we treat it as such.
+          </li>
+          <li>
+            <strong>Server logs:</strong> Cloudflare, which runs our servers, keeps operational logs
+            of requests and errors. These may include your IP address, the page or API address
+            requested, and your browser's user agent.
+          </li>
+          <li>
+            <strong>GitHub activity insights</strong> (GitHub accounts): the insights and "code and
+            movement" features ask GitHub's public API for your public commits and public events,
+            using your username. Results are shown to you and not stored.
+          </li>
+        </ul>
+        <p>
+          The mobile app does not collect analytics, crash reports or advertising IDs. It asks for
+          location only (while in use) and stores only your session token on the device.
+        </p>
+
+        <h2 id="use">3. How we use it</h2>
+        <ul>
+          <li>To run the service: sign you in, show your feed, profile, events and clubs.</li>
+          <li>To import from the services you connect and keep those imports in sync.</li>
+          <li>To show nearby routes, people and events when you use Explore.</li>
+          <li>To build share cards and summaries (weekly, monthly and yearly recaps) for you.</li>
+          <li>To keep the service secure: rate limiting, abuse prevention and fixing errors.</li>
+        </ul>
+        <p>
+          Our legal bases under the GDPR are: providing the service you asked for (contract);
+          keeping it secure and working (legitimate interests); and your consent for optional things
+          like device location and connecting Strava, which you can withdraw at any time.
+        </p>
+
+        <h2 id="public">4. What is public and what is private</h2>
+        <div class="card">
+          <p>
+            <strong>GitHub accounts start private.</strong> Your profile is private by default and
+            so are activities you log on the web. While your profile is private, only you see it and
+            your activities.
+          </p>
+        </div>
+        <ul>
+          <li>
+            When your profile is public, anyone (signed in or not) can see your name, username,
+            avatar, bio, location, sports, follower counts and your <em>public</em> activities,
+            including their photos and, if you chose to show it, the route.
+          </li>
+          <li>
+            Each activity has its own visibility. Activities logged through an agent token or the
+            MCP server are <strong>public by default</strong> unless the agent marks them private.
+            Imports are always private.
+          </li>
+          <li>
+            Kudos, comments, follows and club membership need a public profile and are visible to
+            others.
+          </li>
+          <li>
+            Events and clubs are public. An event shows its host's display name and the number of
+            people going. The host can see the names and avatars of the people who joined.
+          </li>
+          <li>
+            Public activities can be shared by link. Their share card shows your name, username,
+            title, sport, date, duration and distance, not notes or photos.
+          </li>
+        </ul>
+        <div class="card">
+          <p>
+            <strong>Bluesky / AT Protocol accounts are always public.</strong> Activities, events
+            and your DevsWhoMove profile are written as public records to your own PDS. Anyone on
+            the AT Protocol network can read them, and other services (relays and apps) may copy and
+            keep them, outside our control. Private activities, photos, routes and imports are not
+            available for these accounts.
+          </p>
+        </div>
+
+        <h2 id="share">5. Who we share it with</h2>
+        <p>We don't sell or rent your data. We use these services to run DevsWhoMove:</p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Service</th>
+                <th scope="col">What for</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Cloudflare</td>
+                <td>
+                  Hosting (Workers), database (D1), photo storage (R2), logs, DNS lookups for AT
+                  Protocol handles, approximate IP location, and bot and abuse protection. Every
+                  request to devswhorun.dev passes through Cloudflare.
+                </td>
+              </tr>
+              <tr>
+                <td>GitHub</td>
+                <td>
+                  Sign-in. Avatars are loaded from GitHub's image servers, so GitHub sees the
+                  request when your browser or phone shows them. Public commit and event lookups for
+                  insights.
+                </td>
+              </tr>
+              <tr>
+                <td>Your AT Protocol PDS (e.g. Bluesky)</td>
+                <td>
+                  Sign-in, and storing your public DevsWhoMove records. Sign-in may also look up
+                  your account in public AT Protocol directories.
+                </td>
+              </tr>
+              <tr>
+                <td>Strava</td>
+                <td>
+                  Only if you connect it: reading your activities, and revoking access when you
+                  disconnect.
+                </td>
+              </tr>
+              <tr>
+                <td>OpenStreetMap Overpass</td>
+                <td>
+                  Finding mapped trails near a ~5 km grid point. We try
+                  <code>overpass-api.de</code> first and <code>maps.mail.ru</code> as a fallback. No
+                  personal data is sent.
+                </td>
+              </tr>
+              <tr>
+                <td>Google Fonts</td>
+                <td>
+                  The website loads its fonts from Google's servers, so Google receives your IP
+                  address and browser details when the fonts load.
+                </td>
+              </tr>
+              <tr>
+                <td>Apple, Google (on your phone)</td>
+                <td>
+                  App distribution through the App Store and Google Play, and, in the mobile app,
+                  turning a typed place name into coordinates. Their own privacy policies apply.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Our servers run on Cloudflare's global network, so your data may be processed outside your
+          country, including outside the EU. We may also disclose data if the law requires it.
+        </p>
+        <p>
+          Anything you make public can be seen by anyone, and agents you give a token to can read
+          and write data within the permissions you chose.
+        </p>
+
+        <h2 id="cookies">6. Cookies and local storage</h2>
+        <p>We set only cookies needed for sign-in. All are HTTP-only and first-party.</p>
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Purpose</th>
+                <th scope="col">Lasts</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>dwm_session</code></td>
+                <td>Keeps you signed in on the web.</td>
+                <td>30 days, or until you sign out</td>
+              </tr>
+              <tr>
+                <td><code>dwm_oauth_state</code></td>
+                <td>Protects GitHub sign-in against forgery.</td>
+                <td>10 minutes</td>
+              </tr>
+              <tr>
+                <td><code>dwm_atproto_state</code></td>
+                <td>Protects Bluesky / AT Protocol sign-in against forgery.</td>
+                <td>10 minutes</td>
+              </tr>
+              <tr>
+                <td><code>dwm_strava_state</code></td>
+                <td>Protects connecting Strava against forgery.</td>
+                <td>10 minutes</td>
+              </tr>
+              <tr>
+                <td><code>dwm_mobile_challenge</code></td>
+                <td>Hands a sign-in started in the mobile app back to the app.</td>
+                <td>10 minutes</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Cloudflare may set its own security cookies (such as <code>__cf_bm</code> or
+          <code>cf_clearance</code>) to tell people from bots. Our security settings also permit
+          Cloudflare Web Analytics; if it is enabled, it counts page views and page speed without
+          cookies.
+        </p>
+        <p>
+          The website stores a few preferences in your browser's local storage, which never leave
+          your device: your theme (<code>dwm-theme</code>), the Mastodon server you last shared to
+          (<code>dwm.mastodonInstance</code>), and the rest days you marked in the advent calendar.
+        </p>
+
+        <h2 id="retention">7. How long we keep it</h2>
+        <ul>
+          <li>Your account and what you added: until you delete it or your account.</li>
+          <li>
+            Sessions: 30 days. Mobile sign-in hand-off codes: 5 minutes, deleted on first use.
+          </li>
+          <li>Agent tokens: they expire after 90 days; you can revoke them sooner.</li>
+          <li>
+            Strava data: removed if Strava hasn't re-confirmed it within 7 days, and all of it is
+            deleted when you disconnect Strava. Webhook notices are deleted once processed.
+          </li>
+          <li>
+            Data exports: a temporary copy is kept while it downloads and removed within about 24
+            hours.
+          </li>
+          <li>
+            Rate-limit counters: hashed and overwritten every time window. They are not linked to
+            your profile, and per-account counters are deleted with your account.
+          </li>
+          <li>
+            Trail lookups: cached per area, with no personal data, and removed after 90 days unused.
+          </li>
+          <li>
+            After account deletion: photo removals are retried until they succeed; for AT Protocol
+            accounts, revoking our OAuth access is retried for up to 30 days, and a short failure
+            note is kept for 30 days.
+          </li>
+          <li>
+            Cloudflare keeps logs and database recovery points for a limited time (up to about 30
+            days), so deleted data can remain in those for that period.
+          </li>
+        </ul>
+
+        <h2 id="choices">8. Your choices and rights</h2>
+        <ul>
+          <li><strong>Edit</strong> your profile and activities at any time.</li>
+          <li>
+            <strong>Make things private:</strong> switch your profile to private, or change each
+            activity's visibility, or hide its route (GitHub accounts).
+          </li>
+          <li>
+            <strong>Export:</strong> download a JSON file with your account, activities (with
+            photos), hosted events, RSVPs, clubs, follows, comments, kudos, agent token details,
+            Strava connection details and, for AT Protocol accounts, your records from your PDS. Go
+            to your profile on the website.
+          </li>
+          <li>
+            <strong>Delete your account:</strong> on your profile on the website. This deletes your
+            profile, activities, photos, routes, events, clubs you own, follows, kudos, comments,
+            RSVPs, sessions, agent tokens and Strava data, and disconnects Strava. For AT Protocol
+            accounts we also delete the DevsWhoMove records from your PDS and revoke our access.
+            Copies already made by other AT Protocol services are outside our control.
+          </li>
+          <li>
+            <strong>Disconnect Strava</strong> at any time; its imported activities are deleted.
+          </li>
+          <li><strong>Revoke agent tokens</strong> on the Agents page.</li>
+          <li>
+            <strong>Location:</strong> you can decline or turn off location access in your browser
+            or phone settings and search a place instead.
+          </li>
+          <li><strong>Sign out</strong> to end your session.</li>
+        </ul>
+        <p>
+          If you are in the EU, UK or a similar jurisdiction, you have the right to access, correct,
+          delete, export and restrict use of your data, to object to processing, and to withdraw
+          consent. You can also complain to your local data protection authority. Most of these you
+          can do yourself in the app; for anything else, contact us below.
+        </p>
+
+        <h2 id="children">9. Children</h2>
+        <p>
+          DevsWhoMove is not directed at children and is not meant for anyone under 16. Please don't
+          use it if you are under 16. If you believe a child has created an account, contact us and
+          we will delete it.
+        </p>
+
+        <h2 id="security">10. Security</h2>
+        <p>
+          All traffic uses HTTPS. Session and agent tokens are stored only as hashes. Strava tokens
+          and AT Protocol sessions are encrypted at rest. Cookies are HTTP-only. Photos are stripped
+          of metadata. No system is perfectly secure, but we work to protect your data and to fix
+          problems quickly.
+        </p>
+
+        <h2 id="changes">11. Changes to this policy</h2>
+        <p>
+          We may update this policy when the app changes. We will change the effective date above,
+          and for significant changes we will say so in the app. The history of this page is public
+          in the project's repository.
+        </p>
+
+        <h2 id="contact">12. Contact</h2>
+        <p>
+          Questions or requests: open an issue at
+          <a href="https://github.com/devs-who-run/devswhomove/issues"
+            >github.com/devs-who-run/devswhomove/issues</a
+          >. Issues are public, so please don't include personal details there. For a private
+          request, open an issue asking us to get in touch and we will arrange a private way to
+          talk.
+        </p>
+      </main>
+
+      <footer>
+        <p>Devs Who Move · Progress is personal. Movement is for everyone.</p>
+      </footer>
+    </div>
+  </body>
+</html>

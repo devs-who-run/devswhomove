@@ -162,3 +162,7 @@
   color: var(--brand-text);
   font-size: 14px;
 }
+.privacy-link {
+  align-self: center;
+  padding: 12px 16px;
+}

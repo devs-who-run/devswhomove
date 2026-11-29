@@ -47,6 +47,9 @@ const WEB_LINKS = [
     @if (!session.signedIn()) {
       <view class="screen">
         <app-signed-out title="Sign in to change your settings" message="Sign in with GitHub or Bluesky to edit your profile." />
+        <pressable accessibilityRole="link" class="privacy-link" accessibilityLabel="Privacy policy" (press)="openPrivacy()">
+          <text class="link-label">Privacy policy</text>
+        </pressable>
       </view>
     } @else if (!session.viewer()) {
       <view class="screen center"><activity-indicator class="spinner" /></view>
@@ -151,6 +154,22 @@ const WEB_LINKS = [
           </view>
           <text class="hint">These open devswhorun.dev. You may need to sign in there too.</text>
 
+          <text class="section">About</text>
+          <view class="card list">
+            <pressable
+              accessibilityRole="link"
+              class="link last"
+              accessibilityLabel="Privacy policy"
+              (press)="openPrivacy()"
+            >
+              <view class="grow">
+                <text class="link-label">Privacy policy</text>
+                <text class="muted">What we collect, who sees it, and how to delete it</text>
+              </view>
+              <text class="chevron">›</text>
+            </pressable>
+          </view>
+
           <pressable accessibilityRole="button" class="button secondary" (press)="signOut()">
             <text class="label danger">Sign out</text>
           </pressable>
@@ -238,6 +257,11 @@ export class SettingsPage {
 
   protected async openWeb(path: string): Promise<void> {
     await this.browser.open(`${this.webUrl}${path}`);
+  }
+
+  /** The public privacy policy, a static page served by the Worker beside the web app. */
+  protected async openPrivacy(): Promise<void> {
+    await this.browser.open(`${this.webUrl}/privacy.html`);
   }
 
   protected async signOut(): Promise<void> {

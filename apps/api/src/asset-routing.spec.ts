@@ -24,6 +24,7 @@ describe('deployed asset routing', () => {
       copyFile('../web/src/index.html', join(assetsDirectory, 'index.html')),
       copyFile('../web/public/og-image.png', join(assetsDirectory, 'og-image.png')),
       copyFile('../web/public/llms.txt', join(assetsDirectory, 'llms.txt')),
+      copyFile('../web/public/privacy.html', join(assetsDirectory, 'privacy.html')),
       copyFile('../web/public/_redirects', join(assetsDirectory, '_redirects')),
       writeFile(join(assetsDirectory, 'static.html'), staticHtml),
       writeFile(join(assetsDirectory, 'asset.js'), 'const asset = true;'),
@@ -162,6 +163,24 @@ describe('deployed asset routing', () => {
     const text = await guide.text();
     expect(text).toContain('# Devs Who Move');
     expect(text).toContain('https://github.com/devs-who-run/devswhomove/blob/main/README.md');
+  });
+
+  it('serves the static privacy policy at /privacy and redirects /privacy.html to it', async () => {
+    // The published URL (Play Console, app links) is /privacy.html; the assets layer's default
+    // HTML handling answers it with a redirect to the extension-less path.
+    const alias = await runtime.dispatchFetch(`${origin}/privacy.html`, { redirect: 'manual' });
+    expect(alias.status).toBe(307);
+    expect(alias.headers.get('location')).toBe('/privacy');
+
+    const page = await runtime.dispatchFetch(`${origin}/privacy`, { redirect: 'manual' });
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    const html = await page.text();
+    expect(html).toContain('<title>Privacy policy · Devs Who Move</title>');
+    expect(html).toContain('Effective date: 29 November 2026');
+    // The static page, not the SPA shell with injected share tags.
+    expect(html).not.toContain('<app-root>');
+    expect(html).not.toContain('og:image');
   });
 
   it('handles HEAD requests and redirects the index file to the home page', async () => {
