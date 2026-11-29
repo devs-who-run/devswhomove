@@ -1,8 +1,8 @@
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
-import dmSansRegular from './fonts/DMSans-Regular.ttf';
-import dmSansSemiBold from './fonts/DMSans-SemiBold.ttf';
-import manropeExtraBold from './fonts/Manrope-ExtraBold.ttf';
+import dmSansRegular from '../../../libs/shared/design-tokens/fonts/DMSans-Regular.ttf';
+import dmSansSemiBold from '../../../libs/shared/design-tokens/fonts/DMSans-SemiBold.ttf';
+import manropeExtraBold from '../../../libs/shared/design-tokens/fonts/Manrope-ExtraBold.ttf';
 
 let ready: Promise<void> | undefined;
 let fonts: Uint8Array[] | undefined;

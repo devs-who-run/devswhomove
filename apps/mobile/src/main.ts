@@ -12,6 +12,7 @@ import { provideNativeRouter, withHeaderDefaults, withSvgIcons, withTabDefaults 
 import { App } from './app/app.ts';
 import { routes } from './app/app.routes.ts';
 import { CHROME_COLORS } from './app/core/chrome-colors.ts';
+import { loadFonts } from '@ng-native/expo/fonts';
 import { globalStyles } from './theme.ts';
 
 registerPlatformComponents(Platform.OS);
@@ -61,7 +62,10 @@ if (process.env.EXPO_PUBLIC_DEVICE_TESTS) {
     },
   });
 } else {
-  AppRegistry.registerRunnable('main', ({ rootTag }) => {
+  AppRegistry.registerRunnable('main', async ({ rootTag }) => {
+    // Register DM Sans and Manrope before the first paint; without expo-font, mount in the
+    // platform face rather than not at all.
+    await loadFonts(globalStyles).catch(() => undefined);
     const app = mount(Number(rootTag), App, getFabricUIManager(), mountOptions());
 
     // Re-resolves the conditions when the device rotates or the theme changes. A rotation dirties

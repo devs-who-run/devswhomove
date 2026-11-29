@@ -11,7 +11,7 @@ import { styleSheetOf } from '@ng-native/fabric';
 @Component({
   selector: 'app-global-styles',
   template: '',
-  styleUrls: ['../../../libs/shared/design-tokens/src/tokens.css'],
+  styleUrls: ['../../../libs/shared/design-tokens/src/tokens.css', './global.css'],
 })
 class GlobalStyles {}
 

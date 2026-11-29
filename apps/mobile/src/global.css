@@ -1,0 +1,39 @@
+/*
+ * App-wide rules beside the shared tokens. The font files are the ones the Worker's share cards
+ * use, in libs/shared/design-tokens/fonts. A device matches faces by exact weight, so every
+ * weight the screens use is declared, pointing at the nearest cut we ship.
+ */
+@font-face {
+  font-family: 'DM Sans';
+  src: url('../../../libs/shared/design-tokens/fonts/DMSans-Regular.ttf');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 400;
+  src: url('../../../libs/shared/design-tokens/fonts/DMSans-Regular.ttf');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 500;
+  src: url('../../../libs/shared/design-tokens/fonts/DMSans-SemiBold.ttf');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 600;
+  src: url('../../../libs/shared/design-tokens/fonts/DMSans-SemiBold.ttf');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 700;
+  src: url('../../../libs/shared/design-tokens/fonts/DMSans-SemiBold.ttf');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 800;
+  src: url('../../../libs/shared/design-tokens/fonts/Manrope-ExtraBold.ttf');
+}
+
+text,
+text-input {
+  font-family: 'DM Sans';
+}
