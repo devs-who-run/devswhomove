@@ -60,6 +60,15 @@ An AT Protocol personal data server (PDS) is public storage. Profiles, activitie
 
 The PDS is canonical for AT Protocol profiles, activities, and hosted events. Cloudflare D1 holds a validated, bounded read projection for the community feed; synchronization is throttled to once every five minutes and capped at 1,000 records per collection per sync. OAuth state and refresh sessions are encrypted in D1. Never put OAuth signing keys, session-encryption keys, agent tokens, or credentials in PDS records.
 
+## Mobile app sign-in
+
+The mobile app cannot use the browser's `dwm_session` cookie, so it signs in with a PKCE-style handoff that ends in a bearer session. No extra OAuth configuration is needed: GitHub and AT Protocol still call back to the Worker.
+
+1. The app makes a random `verifier` (43–128 characters of `A-Z a-z 0-9 . _ ~ -`) and opens `/auth/github?mobile_challenge=<C>` or `/auth/atproto?handle=<h>&mobile_challenge=<C>` in a browser session, where `C` is base64url(SHA-256(verifier)) without padding. The Worker keeps `C` in a 10-minute HttpOnly `dwm_mobile_challenge` cookie.
+2. After the provider callback, the Worker does not set `dwm_session`. It redirects to `devswhomove://auth?code=<code>`, a one-time code that expires in 5 minutes, or to `devswhomove://auth?error=<message>` if sign-in fails.
+3. The app sends `POST /api/mobile/session` with `{ "code": "...", "verifier": "..." }` (no Origin header needed). The response is `{ "token": "dws_...", "viewer": { ... } }`, where `viewer` has the same shape as `/api/bootstrap`. Any failure returns 400 `{ "error": "Sign-in expired. Please try again." }`, and a code works only once.
+4. The app sends `Authorization: Bearer dws_...` on later requests. These are full sessions, like the browser cookie (unlike `dwm_` agent tokens), expire in 30 days, are stored only as hashes, and end with `POST /api/logout`.
+
 ## Included in this slice
 
 - Responsive community feed with sport filters and personal activity view.
