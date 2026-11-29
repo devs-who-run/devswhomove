@@ -21,5 +21,24 @@
     }
   },
   "defaultBase": "main",
-  "nxCloudId": "6b0c0eb60af55ca3fc709d0d"
+  "nxCloudId": "6b0c0eb60af55ca3fc709d0d",
+  "plugins": [
+    {
+      "plugin": "@nx/expo/plugin",
+      "options": {
+        "startTargetName": "start",
+        "buildTargetName": "eas-build",
+        "prebuildTargetName": "prebuild",
+        "serveTargetName": "serve",
+        "installTargetName": "install",
+        "exportTargetName": "export",
+        "submitTargetName": "eas-submit",
+        "runIosTargetName": "run-ios",
+        "runAndroidTargetName": "run-android",
+        "buildDepsTargetName": "build-deps",
+        "watchDepsTargetName": "watch-deps"
+      }
+    }
+  ],
+  "analytics": true
 }

@@ -52,3 +52,6 @@ Thumbs.db
 # Nx
 .nx/cache
 .nx/workspace-data
+
+# Expo
+.expo/

@@ -6,3 +6,4 @@ allowBuilds:
   msgpackr-extract: true
   nx: false
   workerd: true
+  unrs-resolver: false

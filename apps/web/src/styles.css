@@ -1,4 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Manrope:wght@400;500;600;650;700;750;800&display=swap');
+@import '../../../libs/shared/design-tokens/src/tokens.css';
 
 :root {
   font-family: 'DM Sans', system-ui, sans-serif;
@@ -8,55 +9,12 @@
   font-synthesis: none;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
-  --green: #234d3c;
-  --tab-accent: #234d3c;
-  --lime: #d8f294;
-  --muted: #5f6b62;
-  --border: #e3e8df;
-  --border-strong: #d6ddd1;
-  --border-hover: #cbd7c1;
-  --heading: 'Manrope', system-ui, sans-serif;
-  --page: #f6f7f3;
-  --text: #1f2d27;
-  --text-soft: #46544c;
-  --surface: #fff;
-  --surface-raised: #fdfefb;
-  --surface-soft: #eef3e6;
-  --segment: #e9eee4;
-  --metric: #f6f7f3;
-  --brand: #234d3c;
-  --on-brand: #fff;
-  --brand-text: #234d3c;
-  --hero: #234d3c;
-  --hero-track: #2f5f4b;
-  --hero-muted: #cfe0d5;
-  --accent-text: #bdd99b;
 }
 html:root[data-theme='dark'] {
   color-scheme: dark;
   /* Grayscale antialiasing renders light-on-dark text noticeably thinner on macOS. */
   -webkit-font-smoothing: auto;
   -moz-osx-font-smoothing: auto;
-  --page: #0e1814;
-  --text: #edf3ee;
-  --text-soft: #c3d0c8;
-  --surface: #16231d;
-  --surface-raised: #121e18;
-  --surface-soft: #22352b;
-  --segment: #1c2b24;
-  --metric: #1c2b24;
-  --muted: #b3c2b8;
-  --border: #2f4338;
-  --border-strong: #4a6456;
-  --border-hover: #6b8a74;
-  --brand: #c9e88f;
-  --on-brand: #13251d;
-  --brand-text: #c9e88f;
-  --hero: #1b3328;
-  --hero-track: #2a4a3c;
-  --hero-muted: #c3d6ca;
-  --accent-text: #c9e88f;
-  --tab-accent: #c9e88f;
 }
 html:root[data-theme='dark'] body {
   font-weight: 450;

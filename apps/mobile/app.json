@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "DevsWhoMove",
+    "slug": "devswhomove",
+    "version": "1.0.0",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.devswhomove.mobile"
+    },
+    "android": {
+      "package": "com.devswhomove.mobile",
+      "predictiveBackGestureEnabled": false
+    },
+    "scheme": "devswhomove",
+    "extra": {
+      "router": {
+        "root": "src/app"
+      }
+    },
+    "plugins": [
+      "@ng-native/metro"
+    ]
+  }
+}

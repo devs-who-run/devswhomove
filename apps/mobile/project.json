@@ -1,0 +1,86 @@
+{
+  "name": "mobile",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/mobile",
+  "projectType": "application",
+  "tags": [
+    "type:app",
+    "scope:mobile"
+  ],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production"
+      ],
+      "outputs": [
+        "{projectRoot}/.angular-native"
+      ],
+      "options": {
+        "cwd": "apps/mobile",
+        "command": "node metro.config.js && ngc -p tsconfig.json --noEmit"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production"
+      ],
+      "options": {
+        "cwd": "apps/mobile",
+        "command": "vitest run --project node"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "production",
+        "^production"
+      ],
+      "outputs": [
+        "{workspaceRoot}/dist/apps/mobile"
+      ],
+      "options": {
+        "cwd": "apps/mobile",
+        "command": "expo export --platform android --output-dir ../../dist/apps/mobile"
+      },
+      "syncGenerators": [
+        "@ng-native/nx:sync-native-modules"
+      ]
+    },
+    "start": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "cwd": "apps/mobile",
+        "command": "expo start"
+      },
+      "syncGenerators": [
+        "@ng-native/nx:sync-native-modules"
+      ]
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "cwd": "apps/mobile",
+        "command": "expo start"
+      }
+    },
+    "export": {
+      "syncGenerators": [
+        "@ng-native/nx:sync-native-modules"
+      ]
+    },
+    "prebuild": {
+      "syncGenerators": [
+        "@ng-native/nx:sync-native-modules"
+      ]
+    }
+  }
+}

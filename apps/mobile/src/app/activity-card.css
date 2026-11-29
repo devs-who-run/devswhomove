@@ -1,0 +1,65 @@
+.card {
+  gap: 8px;
+  padding: 18px 20px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.person {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background-color: var(--surface-soft);
+}
+.who {
+  flex: 1;
+}
+.name {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.handle {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sport {
+  padding: 4px 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: var(--surface-soft);
+  color: var(--brand-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.title {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 700;
+}
+.notes {
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 21px;
+}
+.metrics {
+  flex-direction: row;
+  gap: 8px;
+  margin-top: 4px;
+}
+.metric {
+  padding: 6px 10px;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--metric);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
