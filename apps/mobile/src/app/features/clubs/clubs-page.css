@@ -14,7 +14,7 @@
 }
 .intro {
   gap: 6px;
-  padding-bottom: 12px;
+  padding: 16px 16px 12px;
 }
 .heading {
   color: var(--text);
