@@ -1,0 +1,78 @@
+:host {
+  flex: 1;
+}
+.screen {
+  flex: 1;
+  background-color: var(--page);
+}
+.list {
+  flex: 1;
+}
+.spinner {
+  margin-top: 48px;
+  color: var(--brand);
+}
+.intro {
+  gap: 6px;
+  padding-bottom: 12px;
+}
+.heading {
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 800;
+}
+.lede {
+  color: var(--text-soft);
+  font-size: 15px;
+  line-height: 22px;
+}
+.header-button {
+  padding: 6px 4px;
+}
+.header-label {
+  color: var(--brand-text);
+  font-size: 17px;
+  font-weight: 600;
+}
+.empty {
+  align-items: center;
+  gap: 8px;
+  margin: 24px 16px 0;
+  padding: 24px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.empty-title {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
+.empty-body {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.button {
+  margin-top: 8px;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background-color: var(--brand);
+}
+.button-label {
+  color: var(--on-brand);
+  font-size: 15px;
+  font-weight: 600;
+}
+.error {
+  color: #b3261e;
+  font-size: 14px;
+}
+.note {
+  padding: 16px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}

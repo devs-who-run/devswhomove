@@ -1,0 +1,218 @@
+:host {
+  flex: 1;
+}
+.screen {
+  flex: 1;
+  background-color: var(--page);
+}
+.list {
+  flex: 1;
+}
+.spinner {
+  margin-top: 48px;
+  color: var(--brand);
+}
+.intro {
+  gap: 6px;
+  padding-bottom: 12px;
+}
+.heading {
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 800;
+}
+.lede {
+  color: var(--text-soft);
+  font-size: 15px;
+  line-height: 22px;
+}
+.header-button {
+  padding: 6px 4px;
+}
+.header-label {
+  color: var(--brand-text);
+  font-size: 17px;
+  font-weight: 600;
+}
+.callout {
+  gap: 4px;
+  margin-top: 8px;
+  padding: 14px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 12px;
+  background-color: var(--surface-soft);
+}
+.callout-title {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+.callout-body {
+  color: var(--text-soft);
+  font-size: 14px;
+}
+.create {
+  gap: 8px;
+  margin-top: 12px;
+  padding: 16px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.create-title {
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 700;
+}
+.field-label {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.input {
+  min-height: 48px;
+  padding: 0 14px;
+  border-width: 1px;
+  border-color: var(--border-strong);
+  border-radius: 12px;
+  background-color: var(--page);
+  color: var(--text);
+  font-size: 16px;
+}
+.multiline {
+  min-height: 90px;
+  padding: 12px 14px;
+  text-align-vertical: top;
+}
+.chips {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 8px 14px;
+  border-width: 1px;
+  border-color: var(--border-strong);
+  border-radius: 999px;
+  background-color: var(--surface);
+}
+.chip-on {
+  border-color: var(--brand);
+  background-color: var(--brand);
+}
+.chip-label {
+  color: var(--text);
+  font-size: 14px;
+}
+.chip-label-on {
+  color: var(--on-brand);
+}
+.field-error,
+.error {
+  color: #b3261e;
+  font-size: 13px;
+}
+.error {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.card {
+  gap: 6px;
+  padding: 18px 20px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.meta {
+  color: var(--brand-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.name {
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 700;
+}
+.description {
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 20px;
+}
+.owned {
+  margin-top: 6px;
+  color: var(--brand-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.action {
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 8px;
+  border-radius: 12px;
+}
+.action:disabled {
+  opacity: 0.6;
+}
+.primary {
+  background-color: var(--brand);
+}
+.outline {
+  border-width: 1px;
+  border-color: var(--border-strong);
+  background-color: var(--surface);
+}
+.action-label {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.on-brand {
+  color: var(--on-brand);
+}
+.empty {
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+  padding: 24px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.empty-title {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
+.empty-body {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.button {
+  align-items: center;
+  margin-top: 8px;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background-color: var(--brand);
+}
+.button:disabled {
+  opacity: 0.6;
+}
+.wide {
+  min-height: 48px;
+  justify-content: center;
+}
+.button-label {
+  color: var(--on-brand);
+  font-size: 15px;
+  font-weight: 600;
+}
