@@ -48,7 +48,7 @@ Imports from Strava and Garmin, agent tokens, data export and account deletion a
 
 - Website: https://devswhorun.dev
 - Email: required by Play. Use a support address, not a personal one.
-- Privacy policy: https://devswhorun.dev/privacy.html
+- Privacy policy: https://devswhorun.dev/privacy (`/privacy.html` redirects there)
 
 ## Graphics
 
@@ -74,15 +74,39 @@ adb shell wm size reset
 
 ## Data safety (draft answers)
 
-Check these against the privacy policy before submitting.
+Drafted from the privacy policy (`apps/web/public/privacy.html`) and the code it was checked
+against. Play asks about data the app collects, including through your account on the
+service, so web features count too.
 
 - Data collected:
-  - Personal info → Name, User IDs (GitHub or Bluesky profile: name, username, avatar, bio)
-  - Health and fitness → Fitness info (activities the user logs or imports)
-  - Location → Approximate location (only when the user allows it on Explore, rounded to ~1 km, used for the request and not stored)
-  - Messages → Other in-app messages (comments)
-  - Photos → Photos (activity photos, when added on the web)
-- Shared with third parties: no (Cloudflare hosts the service as a processor).
-- Encrypted in transit: yes.
-- Users can request deletion: yes, from Settings → Delete account (opens the website).
-- Not collected: contacts, financial info, precise location, device identifiers for ads, analytics.
+  - Personal info → Name, User IDs: the GitHub or Bluesky profile (name, username, avatar,
+    bio), plus the optional location text and sports on the profile.
+  - Health and fitness → Fitness info: activities the user logs, imports (Strava, Garmin,
+    Apple Health, files) or creates through an agent token.
+  - Location → Approximate location: Explore, only when the user allows it, rounded to about
+    1 km and not stored.
+  - Location → Precise location: only if the user adds a route to an activity on the web. The
+    track is trimmed at the ends, hidden by default, and its start is rounded to about 100 m.
+  - Messages → Other in-app messages: comments.
+  - Photos and videos → Photos: activity photos added on the web, with metadata removed.
+  - App activity → Other actions: follows, kudos, event RSVPs and club memberships.
+- Is data shared with third parties? No. Cloudflare (hosting) and the OpenStreetMap lookups
+  are service providers. Publishing a Bluesky user's activities to their own PDS is something
+  the user chose, which Play doesn't count as sharing.
+- Is all data encrypted in transit? Yes.
+- Can users ask for their data to be deleted? Yes: Settings → Delete account (opens the
+  website), which removes the account and its data.
+- Not collected: contacts, financial info, device or advertising IDs, analytics or crash
+  logs, and no ads.
+
+Things to settle before submitting (also raised while writing the policy):
+1. Who is legally responsible. The policy says "the project maintainers". Play and GDPR may
+   need a named person or entity, and possibly a postal address.
+2. A private contact email for privacy requests. The policy currently sends people to GitHub
+   issues.
+3. Activities created through an agent token default to public. Keep that, or make them
+   private by default?
+4. Rate-limit rows (hashed IPs) are never pruned on a schedule. A cron cleanup would let the
+   policy give a fixed retention period.
+5. Whether Cloudflare Web Analytics and bot management are actually on. The policy words
+   both conservatively.
