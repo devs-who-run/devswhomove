@@ -1,9 +1,20 @@
-import { render, screen, userEvent, waitFor } from '@ng-native/testing';
+import { signal } from '@angular/core';
+import { SCREEN_IN_FRONT } from '@ng-native/device';
+import { render, screen, userEvent, waitFor, within } from '@ng-native/testing';
 import { describe, expect, test } from 'vitest';
 import type { ClubDetail } from '@devs-who-move/shared-models';
 import { Session } from '../../core/session.ts';
 import { testProviders, type Handler } from '../../testing/fakes.ts';
-import { bodyOf, club, fakeDialogs, fakeNavigation, sportEvent, viewer } from '../events/testing.ts';
+import {
+  bodyOf,
+  club,
+  deferred,
+  fakeDialogs,
+  fakeNavigation,
+  settle,
+  sportEvent,
+  viewer,
+} from '../events/testing.ts';
 import { ClubDetailPage } from './club-detail-page.ts';
 import { ClubsPage } from './clubs-page.ts';
 
@@ -84,6 +95,47 @@ describe('ClubsPage', () => {
     await waitFor(() => expect(nav.calls).toEqual([{ method: 'push', commands: ['/clubs', 'lunch-riders'] }]));
     const post = api.calls.find((call) => call.init.method === 'POST')!;
     expect(bodyOf(post.init)).toEqual({ name: 'Lunch riders', description: 'Noon spins.', sport: 'Cycling' });
+  });
+
+  test('the sport chips tell a screen reader which one is selected', async () => {
+    const { providers } = setup('dws_t', (url) =>
+      url.pathname === '/api/clubs' ? Response.json({ clubs: [] }) : undefined,
+    );
+    await render(ClubsPage, { providers });
+    const user = userEvent.setup();
+    await waitFor(() => screen.getByText('New'));
+    await user.press(screen.getByText('New'));
+    const initial = screen.getAllByRole('radio', { checked: true });
+    expect(initial).toHaveLength(1);
+    expect(within(initial[0]!).getByText('All sports')).toBeTruthy();
+    await user.press(screen.getByText('Cycling'));
+    const checked = screen.getAllByRole('radio', { checked: true });
+    expect(checked).toHaveLength(1);
+    expect(within(checked[0]!).getByText('Cycling')).toBeTruthy();
+  });
+
+  test('a list fetched before a join does not undo it', async () => {
+    let gets = 0;
+    const held = deferred();
+    const { providers } = setup('dws_t', (url) => {
+      if (url.pathname === '/api/clubs') {
+        gets++;
+        return gets === 2 ? held.response : Response.json({ clubs: [club()] });
+      }
+      if (url.pathname === '/api/clubs/angular-runners/membership')
+        return Response.json({ club: club({ joined: true, members: 5 }) });
+      return undefined;
+    });
+    const { componentRef } = await render(ClubsPage, { providers });
+    await waitFor(() => screen.getByText('Join club'));
+    const stale = componentRef.instance.load();
+    await userEvent.setup().press(screen.getByText('Join club'));
+    await waitFor(() => screen.getByText('Joined · Leave'));
+    held.release(Response.json({ clubs: [club()] }));
+    await stale;
+    await settle();
+    expect(screen.getByText('Joined · Leave')).toBeTruthy();
+    expect(screen.getByText('Running · 5 members')).toBeTruthy();
   });
 
   test('a private profile is told to go public before joining', async () => {
@@ -205,6 +257,73 @@ describe('ClubDetailPage', () => {
     await waitFor(() => expect(nav.calls).toEqual([{ method: 'back' }]));
     expect(dialogs.asked).toEqual(['Delete "Angular runners"?']);
     expect(api.calls.some((call) => call.init.method === 'DELETE')).toBe(true);
+  });
+
+  test('a failed refresh shows its error, and the next good load clears it', async () => {
+    let fail = false;
+    const { providers } = setup(null, (url) =>
+      url.pathname === '/api/clubs/angular-runners'
+        ? fail
+          ? Response.json({ error: 'Down for maintenance.' }, { status: 503 })
+          : Response.json(detail())
+        : undefined,
+    );
+    const { componentRef } = await render(ClubDetailPage, { inputs: { slug: 'angular-runners' }, providers });
+    await waitFor(() => screen.getByText('Devs who run.'));
+    fail = true;
+    await componentRef.instance.load();
+    await waitFor(() => screen.getByText('Down for maintenance.'));
+    fail = false;
+    await componentRef.instance.load();
+    await waitFor(() => expect(screen.queryByText('Down for maintenance.')).toBeNull());
+    expect(screen.getByText('Devs who run.')).toBeTruthy();
+  });
+
+  test('reloads when the page is in front again, so an event joined on its own screen shows', async () => {
+    let joined = false;
+    const inFront = signal(true);
+    const { providers, api } = setup('dws_t', (url) =>
+      url.pathname === '/api/clubs/angular-runners'
+        ? Response.json(detail({ events: [sportEvent({ title: 'Club long run', joined })] }))
+        : undefined,
+    );
+    await render(ClubDetailPage, {
+      inputs: { slug: 'angular-runners' },
+      providers: [...providers, { provide: SCREEN_IN_FRONT, useValue: inFront }],
+    });
+    await waitFor(() => screen.getByText('Count me in'));
+    inFront.set(false);
+    joined = true;
+    await settle();
+    inFront.set(true);
+    await waitFor(() => screen.getByText('Leave event'));
+    expect(api.calls.filter((call) => call.url.pathname === '/api/clubs/angular-runners')).toHaveLength(2);
+  });
+
+  test('an older load does not replace the reload after joining', async () => {
+    let joined = false;
+    let gets = 0;
+    const held = deferred();
+    const { providers } = setup('dws_t', (url, init) => {
+      if (url.pathname === '/api/clubs/angular-runners') {
+        gets++;
+        return gets === 2 ? held.response : Response.json(detail({ club: club({ joined }) }));
+      }
+      if (url.pathname === '/api/clubs/angular-runners/membership') {
+        joined = bodyOf(init)['join'] as boolean;
+        return Response.json({ club: club({ joined }) });
+      }
+      return undefined;
+    });
+    const { componentRef } = await render(ClubDetailPage, { inputs: { slug: 'angular-runners' }, providers });
+    await waitFor(() => screen.getByText('Join club'));
+    const stale = componentRef.instance.load();
+    await userEvent.setup().press(screen.getByText('Join club'));
+    await waitFor(() => screen.getByText('Leave club'));
+    held.release(Response.json(detail({ club: club({ joined: false }) })));
+    await stale;
+    await settle();
+    expect(screen.getByText('Leave club')).toBeTruthy();
   });
 
   test('an unknown club says so', async () => {

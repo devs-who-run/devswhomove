@@ -30,7 +30,9 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Tomorrow at 9:00, as the web form starts. */
 export function emptyEvent(now = new Date()): EventFormModel {
-  const tomorrow = new Date(now.getTime() + 86400_000);
+  // The next calendar day, not 24 hours on: a daylight-saving change makes a day 23 or 25 hours.
+  const tomorrow = new Date(now.getTime());
+  tomorrow.setDate(tomorrow.getDate() + 1);
   return {
     title: '',
     sport: 'Running',
@@ -171,6 +173,9 @@ const error = (kind: string, message: string) => ({ kind, message });
             accessibilityLabel="Description"
             [formField]="f.description"
           />
+          @if (firstError(f.description); as message) {
+            <text class="field-error">{{ message }}</text>
+          }
 
           <text class="field-label">Conference name (optional)</text>
           <text-input
@@ -179,6 +184,9 @@ const error = (kind: string, message: string) => ({ kind, message });
             accessibilityLabel="Conference name"
             [formField]="f.conferenceName"
           />
+          @if (firstError(f.conferenceName); as message) {
+            <text class="field-error">{{ message }}</text>
+          }
           <text class="field-label">Conference URL (optional, HTTPS)</text>
           <text-input
             class="input"

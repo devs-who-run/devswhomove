@@ -98,3 +98,10 @@ export function club(overrides: Partial<Club> = {}): Club {
 export const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const bodyOf = (init: RequestInit) => JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+
+/** A response the test releases when it chooses, to hold one request open while later ones finish. */
+export function deferred() {
+  let release!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => (release = resolve));
+  return { response, release };
+}

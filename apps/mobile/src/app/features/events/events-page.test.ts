@@ -2,7 +2,7 @@ import { render, screen, userEvent, waitFor } from '@ng-native/testing';
 import { describe, expect, test } from 'vitest';
 import { testProviders, type Handler } from '../../testing/fakes.ts';
 import { EventsPage } from './events-page.ts';
-import { bodyOf, fakeNavigation, sportEvent } from './testing.ts';
+import { bodyOf, deferred, fakeNavigation, settle, sportEvent } from './testing.ts';
 
 function setup(token: string | null, handler: Handler) {
   const fakes = testProviders({ token, handler });
@@ -105,5 +105,31 @@ describe('EventsPage', () => {
     fail = false;
     await userEvent.setup().press(screen.getByText('Try again'));
     await waitFor(() => screen.getByText('Be the reason someone gets outside.'));
+  });
+
+  test('a list fetched before a join does not overwrite the reload after it', async () => {
+    let joined = false;
+    let gets = 0;
+    const held = deferred();
+    const { providers } = setup('dws_t', (url, init) => {
+      if (url.pathname === '/api/events') {
+        gets++;
+        return gets === 2 ? held.response : Response.json({ events: [sportEvent({ joined })] });
+      }
+      if (url.pathname === '/api/events/e1/join' && init.method === 'POST') {
+        joined = true;
+        return Response.json({ ok: true });
+      }
+      return undefined;
+    });
+    const { componentRef } = await render(EventsPage, { providers });
+    await waitFor(() => screen.getByText('Count me in'));
+    const stale = componentRef.instance.load();
+    await userEvent.setup().press(screen.getByText('Count me in'));
+    await waitFor(() => screen.getByText('You’re going · Leave'));
+    held.release(Response.json({ events: [sportEvent({ joined: false })] }));
+    await stale;
+    await settle();
+    expect(screen.getByText('You’re going · Leave')).toBeTruthy();
   });
 });

@@ -114,6 +114,9 @@ export class EventsPage {
   protected readonly refreshing = signal(false);
   protected readonly busy = signal<string | null>(null);
 
+  /** Bumped by every load; a response from an older one is dropped. */
+  private generation = 0;
+
   protected readonly byId = (event: SportEvent) => event.id;
 
   constructor() {
@@ -127,12 +130,14 @@ export class EventsPage {
   }
 
   async load(): Promise<void> {
+    const generation = ++this.generation;
     try {
       const { events } = await this.api.get<{ events: SportEvent[] }>('/api/events');
+      if (generation !== this.generation) return;
       this.events.set(events);
       this.error.set('');
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (generation === this.generation) this.error.set(errorMessage(error));
     }
   }
 

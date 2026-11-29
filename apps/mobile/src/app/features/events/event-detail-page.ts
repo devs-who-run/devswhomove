@@ -184,6 +184,9 @@ export class EventDetailPage {
   protected readonly label = computed(() => joinLabel(this.event()!));
   protected readonly conference = computed(() => conferenceLink(this.event()?.conferenceUrl));
 
+  /** Bumped by every load; a response from an older one is dropped. */
+  private generation = 0;
+
   constructor() {
     effect(() => {
       if (!this.session.ready()) return;
@@ -198,15 +201,17 @@ export class EventDetailPage {
   }
 
   async load(): Promise<void> {
+    const generation = ++this.generation;
     try {
       const { events } = await this.api.get<{ events: SportEvent[] }>('/api/events');
+      if (generation !== this.generation) return;
       this.event.set(events.find((event) => event.id === this.id()) ?? null);
       this.error.set('');
     } catch (error) {
+      if (generation !== this.generation) return;
       this.error.set(errorMessage(error));
-    } finally {
-      this.loaded.set(true);
     }
+    this.loaded.set(true);
   }
 
   private async loadAttendees(): Promise<void> {

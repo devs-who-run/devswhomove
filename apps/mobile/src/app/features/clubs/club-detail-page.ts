@@ -9,7 +9,7 @@ import {
   View,
 } from '@ng-native/components';
 import { Dialogs } from '@ng-native/device';
-import { NativeHeader, NativeNavigation } from '@ng-native/router';
+import { NativeHeader, NativeNavigation, injectPageFocused } from '@ng-native/router';
 import type { Activity, Club, ClubDetail, ClubMember, SportEvent } from '@devs-who-move/shared-models';
 import { Api, errorMessage } from '../../core/api.ts';
 import { formatDistance, formatDuration } from '../../core/format.ts';
@@ -43,8 +43,8 @@ import { clubPath, memberCount, memberProfile } from './club-format.ts';
             {{ members() }}{{ d.club.ownerName ? ' · Started by ' + d.club.ownerName : '' }}
           </text>
 
-          @if (error()) {
-            <text class="error" accessibilityRole="alert">{{ error() }}</text>
+          @if (error() || reloadError(); as message) {
+            <text class="error" accessibilityRole="alert">{{ message }}</text>
           }
 
           <view class="actions">
@@ -159,9 +159,13 @@ export class ClubDetailPage {
   private readonly session = inject(Session);
   private readonly navigation = inject(NativeNavigation);
   private readonly dialogs = inject(Dialogs);
+  private readonly focused = injectPageFocused();
 
   protected readonly detail = signal<ClubDetail | null>(null);
   protected readonly loadError = signal('');
+  /** A reload that failed while the club was already showing; the next good load clears it. */
+  protected readonly reloadError = signal('');
+  /** Action failures (join, delete, an event join), kept apart from load failures. */
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly refreshing = signal(false);
@@ -178,9 +182,13 @@ export class ClubDetailPage {
       .filter(Boolean)
       .join(' · ');
 
+  /** Bumped by every load; a response from an older one is dropped. */
+  private generation = 0;
+
   constructor() {
+    // Load again when the page comes back into view, so an event joined on its own screen shows here.
     effect(() => {
-      if (!this.session.ready()) return;
+      if (!this.session.ready() || !this.focused()) return;
       this.slug();
       this.session.token();
       untracked(() => void this.load());
@@ -188,12 +196,17 @@ export class ClubDetailPage {
   }
 
   async load(): Promise<void> {
+    const generation = ++this.generation;
     try {
-      this.detail.set(await this.api.get<ClubDetail>(clubPath(this.slug())));
+      const detail = await this.api.get<ClubDetail>(clubPath(this.slug()));
+      if (generation !== this.generation) return;
+      this.detail.set(detail);
       this.loadError.set('');
+      this.reloadError.set('');
     } catch (error) {
+      if (generation !== this.generation) return;
       if (!this.detail()) this.loadError.set(errorMessage(error));
-      else this.error.set(errorMessage(error));
+      else this.reloadError.set(errorMessage(error));
     }
   }
 
