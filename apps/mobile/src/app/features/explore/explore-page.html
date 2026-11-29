@@ -71,7 +71,7 @@
     @if (result(); as found) {
       <view class="section">
         <text class="heading" accessibilityRole="header">
-          {{ sport() === 'All' ? 'Routes' : sport() + ' routes' }} shared by members
+          {{ applied().sport === 'All' ? 'Routes' : applied().sport + ' routes' }} shared by members
         </text>
         @if (areaLabel(); as area) {
           <text class="subheading">Within {{ found.radius }} km of {{ area }}</text>

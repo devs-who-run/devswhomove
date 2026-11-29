@@ -253,10 +253,17 @@ export class ProfilePage {
     return !username || (!!viewer && (username === viewer.username || username === viewer.id));
   });
 
+  /**
+   * Keyed on the session token as well as the identifier: signing out or switching accounts
+   * reloads the profile, so the follow state in `social` is always the current viewer's.
+   */
   protected readonly profile = resource({
-    params: () => this.identifier(),
+    params: () => {
+      const id = this.identifier();
+      return id ? { id, token: this.session.token() } : undefined;
+    },
     loader: ({ params }) =>
-      this.api.get<ProfileResponse>(`/api/profiles/${encodeURIComponent(params)}`),
+      this.api.get<ProfileResponse>(`/api/profiles/${encodeURIComponent(params.id)}`),
   });
 
   /** The follow counts, replaced by what a follow or an unfollow answers. */
@@ -324,17 +331,18 @@ export class ProfilePage {
   protected async toggleFollow(): Promise<void> {
     if (!this.profile.hasValue() || this.following()) return;
     const target = this.profile.value().profile;
+    const token = this.session.token();
     this.following.set(true);
     this.followError.set('');
     try {
-      this.social.set(
-        await this.api.post<ProfileSocial>('/api/follows', {
-          userId: target.id,
-          follow: !this.social()?.viewerFollows,
-        }),
-      );
+      const social = await this.api.post<ProfileSocial>('/api/follows', {
+        userId: target.id,
+        follow: !this.social()?.viewerFollows,
+      });
+      // An answer for a session that has since ended or changed describes someone else's follows.
+      if (this.session.token() === token) this.social.set(social);
     } catch (error) {
-      this.followError.set(errorMessage(error));
+      if (this.session.token() === token) this.followError.set(errorMessage(error));
     } finally {
       this.following.set(false);
     }

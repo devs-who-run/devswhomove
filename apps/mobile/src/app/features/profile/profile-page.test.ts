@@ -161,6 +161,50 @@ describe('ProfilePage', () => {
     expect(await screen.findByText('Make your profile public to follow people.')).toBeTruthy();
   });
 
+  test('signing out reloads another profile without the old follow state', async () => {
+    const { providers, fakes } = setup({
+      token: 'dws_saved',
+      handler: worker({ followers: 3, following: 1, viewerFollows: true }),
+    });
+    const { componentRef } = await render(ProfilePage, { providers, inputs: { username: 'grace' } });
+    await settle();
+    const session = componentRef.injector.get(Session);
+    await session.refresh();
+    expect(await screen.findByRole('button', { name: 'Following' })).toBeTruthy();
+    const loads = () => fakes.api.calls.filter((call) => call.url.pathname === '/api/profiles/grace');
+    expect(loads()).toHaveLength(1);
+
+    session.clear();
+    await waitFor(() => expect(loads()).toHaveLength(2));
+    expect(loads()[1]!.init.headers).not.toHaveProperty('Authorization');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Following' })).toBeNull());
+  });
+
+  test('a follow answered after sign-out is dropped', async () => {
+    const base = worker();
+    let answer: (response: Response) => void = () => {};
+    const { providers } = setup({
+      token: 'dws_saved',
+      handler: (url, init) =>
+        url.pathname === '/api/follows'
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : base(url, init),
+    });
+    const { componentRef } = await render(ProfilePage, { providers, inputs: { username: 'grace' } });
+    await settle();
+    const session = componentRef.injector.get(Session);
+    await session.refresh();
+
+    await userEvent.setup().press(await screen.findByRole('button', { name: 'Follow' }));
+    session.token.set('dws_other');
+    session.viewer.set(grace);
+    await settle();
+    answer(Response.json({ followers: 4, following: 1, viewerFollows: true }));
+    await settle();
+    await settle();
+    expect(screen.queryByText(/4 followers/)).toBeNull();
+  });
+
   test('signed out, another profile shows without Follow', async () => {
     const { providers } = setup({ token: null, handler: worker() });
     await render(ProfilePage, { providers, inputs: { username: 'grace' } });

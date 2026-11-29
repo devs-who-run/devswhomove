@@ -93,6 +93,55 @@ describe('SettingsPage', () => {
     expect(session.viewer()).toMatchObject({ name: 'Ada L', sports: ['Cycling'], visibility: 'public' });
   });
 
+  test('the text fields wait while a save is pending', async () => {
+    let answer: (response: Response) => void = () => {};
+    const { user } = await setup({
+      handler: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    const editable = (label: string) => screen.getByLabelText(label).props.editable;
+    await user.press(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(editable('Name')).toBe(false));
+    expect(editable('Bio')).toBe(false);
+    expect(editable('Location')).toBe(false);
+    answer(Response.json({ ok: true }));
+    await waitFor(() => expect(editable('Name')).not.toBe(false));
+  });
+
+  test('a save answered after sign-out leaves the session alone', async () => {
+    let answer: (response: Response) => void = () => {};
+    const { session, user } = await setup({
+      handler: (url) =>
+        url.pathname === '/api/me' ? new Promise<Response>((resolve) => (answer = resolve)) : Response.json({}),
+    });
+    await user.clear(screen.getByLabelText('Name'));
+    await user.type(screen.getByLabelText('Name'), 'Ada L');
+    await user.press(screen.getByRole('button', { name: 'Save profile' }));
+
+    session.clear();
+    answer(Response.json({ ok: true }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(session.viewer()).toBeNull();
+  });
+
+  test('a save answered after an account switch keeps the new viewer', async () => {
+    let answer: (response: Response) => void = () => {};
+    const { session, user } = await setup({
+      handler: (url) =>
+        url.pathname === '/api/me' ? new Promise<Response>((resolve) => (answer = resolve)) : Response.json({}),
+    });
+    await user.clear(screen.getByLabelText('Name'));
+    await user.type(screen.getByLabelText('Name'), 'Ada L');
+    await user.press(screen.getByRole('button', { name: 'Save profile' }));
+
+    const grace: Profile = { ...viewer, id: 'u2', username: 'grace', name: 'Grace' };
+    session.token.set('dws_other');
+    session.viewer.set(grace);
+    answer(Response.json({ ok: true }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(session.viewer()).toEqual(grace);
+    expect(screen.queryByText('Profile updated. Your privacy, your call.')).toBeNull();
+  });
+
   test('validates the name and shows the Worker error', async () => {
     const { api, user } = await setup({
       handler: () => Response.json({ error: 'Bio must be 0–300 characters.' }, { status: 400 }),

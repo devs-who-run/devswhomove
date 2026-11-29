@@ -219,6 +219,11 @@ export class SettingsPage {
         ? { kind: 'sports', message: 'Choose up to seven sports.' }
         : null,
     );
+    // Saving updates the viewer, which rebuilds this form from it: a field edited while the
+    // request is out would lose the edit, so the fields wait for the answer.
+    disabled(path.name, () => this.saving());
+    disabled(path.bio, () => this.saving());
+    disabled(path.location, () => this.saving());
     disabled(path.public, () => this.atproto() || this.saving());
   });
 
@@ -239,15 +244,20 @@ export class SettingsPage {
     this.notice.set('');
     await submit(this.f, async () => {
       const viewer = this.session.viewer();
+      const token = this.session.token();
       if (!viewer) return undefined;
       const update = toProfileUpdate(this.model(), viewer);
+      // Only the session that sent the update may apply its answer: after a sign-out, or with
+      // another account signed in, the completion is stale and is dropped.
+      const current = () => this.session.token() === token && this.session.viewer()?.id === viewer.id;
       this.saving.set(true);
       try {
         await this.api.patch('/api/me', update);
-        this.session.viewer.set({ ...viewer, ...update });
+        if (!current()) return undefined;
+        this.session.viewer.update((now) => (now ? { ...now, ...update } : now));
         this.notice.set('Profile updated. Your privacy, your call.');
       } catch (error) {
-        this.error.set(errorMessage(error));
+        if (current()) this.error.set(errorMessage(error));
       } finally {
         this.saving.set(false);
       }
