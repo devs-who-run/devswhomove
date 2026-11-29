@@ -56,6 +56,7 @@
     "expo-font": "~58.0.12",
     "expo-location": "~58.0.23",
     "expo-secure-store": "~58.0.3",
+    "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.3",
     "expo-system-ui": "~58.0.6",
     "expo-web-browser": "~58.1.0",

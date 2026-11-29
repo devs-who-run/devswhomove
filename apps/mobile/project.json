@@ -81,6 +81,19 @@
       "syncGenerators": [
         "@ng-native/nx:sync-native-modules"
       ]
+    },
+    "generate-assets": {
+      "executor": "nx:run-commands",
+      "inputs": [
+        "{workspaceRoot}/apps/web/public/brand/icon.svg",
+        "{projectRoot}/scripts/generate-assets.mjs"
+      ],
+      "outputs": [
+        "{projectRoot}/assets"
+      ],
+      "options": {
+        "command": "node apps/mobile/scripts/generate-assets.mjs"
+      }
     }
   }
 }
