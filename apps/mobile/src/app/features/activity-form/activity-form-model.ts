@@ -95,8 +95,15 @@ export function parseWhen(day: string, time: string): Date | null {
   ];
   if (hours > 23 || minutes > 59) return null;
   const result = new Date(year, month - 1, date, hours, minutes);
-  // Rejects 2026-02-31, which Date would roll over into March.
-  return result.getMonth() === month - 1 && result.getDate() === date ? result : null;
+  // Date normalizes what does not exist: 2026-02-31 rolls into March, a time skipped by a
+  // daylight-saving change moves an hour on, and years 0-99 become 1900-1999. Reject all of them.
+  return result.getFullYear() === year &&
+    result.getMonth() === month - 1 &&
+    result.getDate() === date &&
+    result.getHours() === hours &&
+    result.getMinutes() === minutes
+    ? result
+    : null;
 }
 
 /** Duration as the form shows it: whole minutes plainly, otherwise to a tenth. */

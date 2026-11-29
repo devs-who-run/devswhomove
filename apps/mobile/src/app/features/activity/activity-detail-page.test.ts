@@ -1,3 +1,5 @@
+import { signal } from '@angular/core';
+import { SCREEN_IN_FRONT } from '@ng-native/device';
 import { render, screen, userEvent, waitFor } from '@ng-native/testing';
 import { describe, expect, test } from 'vitest';
 import type { ActivityComment } from '@devs-who-move/shared-models';
@@ -19,6 +21,13 @@ async function renderAsViewer(providers: unknown[], asViewer = true) {
     await result.detectChanges();
   }
   return result;
+}
+
+/** A promise to answer a request with later. */
+function later<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
 }
 
 describe('ActivityDetailPage', () => {
@@ -168,5 +177,100 @@ describe('ActivityDetailPage', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(navigation.backs).toBe(0);
     expect(calls(api)).not.toContain('DELETE /api/activities/a1');
+  });
+
+  test('text typed while a comment posts is kept', async () => {
+    const posted = later<Response>();
+    let comments: ActivityComment[] = [];
+    const { providers } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () => Response.json({ activity: activity() }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments }),
+        'POST /api/activities/a1/comments': () => {
+          comments = [comment({ id: 'c2', body: 'First' })];
+          return posted.promise;
+        },
+      }),
+    });
+    await renderAsViewer(providers);
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText('Add a comment');
+    await user.type(input, 'First');
+    await user.press(screen.getByRole('button', { name: 'Post' }));
+    await user.type(input, ' and second');
+    posted.resolve(Response.json({ comment: comment({ id: 'c2', body: 'First' }) }, { status: 201 }));
+    expect(await screen.findByText('First')).toBeTruthy();
+    expect(screen.getByDisplayValue('First and second')).toBeTruthy();
+  });
+
+  test('comments that fail to load show an error and a retry, not an empty list', async () => {
+    let fail = true;
+    const { providers } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () => Response.json({ activity: activity() }),
+        'GET /api/activities/a1/comments': () =>
+          fail
+            ? Response.json({ error: 'Comments are down.' }, { status: 500 })
+            : Response.json({ comments: [comment()] }),
+      }),
+    });
+    await renderAsViewer(providers);
+    expect(await screen.findByText('Comments are down.')).toBeTruthy();
+    expect(screen.queryByText('No comments yet. Say something encouraging.')).toBeNull();
+    // The activity's own count stands in meanwhile.
+    expect(screen.getByText('1 comment')).toBeTruthy();
+    fail = false;
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Load comments again' }));
+    expect(await screen.findByText('Nice one!')).toBeTruthy();
+    expect(screen.queryByText('Comments are down.')).toBeNull();
+  });
+
+  test('a refresh that started before kudos were given does not undo them', async () => {
+    let slow: ReturnType<typeof later<Response>> | null = null;
+    const { providers } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () =>
+          slow ? slow.promise : Response.json({ activity: activity() }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments: [] }),
+        'POST /api/activities/a1/kudos': () => Response.json({ kudos: 3, kudoed: true }),
+      }),
+    });
+    const result = await renderAsViewer(providers);
+    const give = await screen.findByRole('button', { name: 'Give kudos' });
+    slow = later<Response>();
+    const refresh = result.componentRef.instance.load();
+    await userEvent.setup().press(give);
+    expect(await screen.findByText('3 kudos · given')).toBeTruthy();
+    slow.resolve(Response.json({ activity: activity({ kudos: 2, kudoed: false, title: 'Refreshed run' }) }));
+    await refresh;
+    expect(await screen.findByText('Refreshed run')).toBeTruthy();
+    expect(screen.getByText('3 kudos · given')).toBeTruthy();
+  });
+
+  test('coming back to the page, after Edit, loads it again', async () => {
+    const focused = signal(true);
+    let visibility: 'public' | 'private' = 'public';
+    const { providers, api } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () =>
+          Response.json({ activity: activity({ userId: 'u1', visibility }) }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments: [] }),
+      }),
+    });
+    const result = await renderAsViewer([...providers, { provide: SCREEN_IN_FRONT, useValue: focused }]);
+    expect(await screen.findByText('Public activity')).toBeTruthy();
+    const loads = () => calls(api).filter((call) => call === 'GET /api/activities/a1').length;
+    const before = loads();
+    focused.set(false);
+    await result.detectChanges();
+    visibility = 'private';
+    focused.set(true);
+    await result.detectChanges();
+    expect(await screen.findByText('Only you')).toBeTruthy();
+    expect(loads()).toBe(before + 1);
   });
 });

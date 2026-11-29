@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { AppState } from '@ng-native/device';
 import {
   FormField,
   disabled,
@@ -18,7 +19,7 @@ import {
   TextInput,
   View,
 } from '@ng-native/components';
-import { NativeHeader, NativeNavigation } from '@ng-native/router';
+import { NativeHeader, NativeNavigation, injectPageFocused } from '@ng-native/router';
 import { SPORTS, type Activity, type Sport } from '@devs-who-move/shared-models';
 import { Api, errorMessage } from '../../core/api.ts';
 import { Session } from '../../core/session.ts';
@@ -124,20 +125,20 @@ import {
               <pressable
                 accessibilityRole="button"
                 class="chip"
-                [class.selected]="model().date === today"
-                [accessibilityState]="{ selected: model().date === today }"
-                (press)="chooseDay(today)"
+                [class.selected]="model().date === today()"
+                [accessibilityState]="{ selected: model().date === today() }"
+                (press)="chooseDay(0)"
               >
-                <text class="chip-label" [class.selected-label]="model().date === today">Today</text>
+                <text class="chip-label" [class.selected-label]="model().date === today()">Today</text>
               </pressable>
               <pressable
                 accessibilityRole="button"
                 class="chip"
-                [class.selected]="model().date === yesterday"
-                [accessibilityState]="{ selected: model().date === yesterday }"
-                (press)="chooseDay(yesterday)"
+                [class.selected]="model().date === yesterday()"
+                [accessibilityState]="{ selected: model().date === yesterday() }"
+                (press)="chooseDay(1)"
               >
-                <text class="chip-label" [class.selected-label]="model().date === yesterday">Yesterday</text>
+                <text class="chip-label" [class.selected-label]="model().date === yesterday()">Yesterday</text>
               </pressable>
             </view>
           }
@@ -263,6 +264,8 @@ export class ActivityFormPage {
   private readonly api = inject(Api);
   private readonly navigation = inject(NativeNavigation);
   protected readonly session = inject(Session);
+  private readonly appState = inject(AppState);
+  private readonly focused = injectPageFocused();
 
   protected readonly sports = SPORTS;
   protected readonly limits = LIMITS;
@@ -280,8 +283,10 @@ export class ActivityFormPage {
   /** The activity being edited, once loaded. */
   protected readonly activity = signal<Activity | null>(null);
 
-  protected readonly today = dayOffset(0);
-  protected readonly yesterday = dayOffset(1);
+  /** The current day as the shortcuts see it; moved on at midnight, on resume and on press. */
+  private readonly clock = signal(new Date());
+  protected readonly today = computed(() => dayOffset(0, this.clock()));
+  protected readonly yesterday = computed(() => dayOffset(1, this.clock()));
 
   protected readonly f = form(this.model, (path) => {
     disabled(path.public, () => this.atproto() || this.saving());
@@ -341,6 +346,26 @@ export class ActivityFormPage {
       const id = this.id();
       if (id && this.session.signedIn()) untracked(() => void this.load(id));
     });
+    // Keep Today and Yesterday right when the form stays open past midnight.
+    effect((onCleanup) => {
+      const now = this.clock();
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const timer = setTimeout(
+        () => this.clock.set(new Date()),
+        midnight.getTime() - now.getTime() + 1000,
+      );
+      onCleanup(() => clearTimeout(timer));
+    });
+    // A timer does not run while the app is in the background: check again on the way back.
+    effect(() => {
+      if (this.appState.active() && this.focused()) untracked(() => this.tick());
+    });
+  }
+
+  /** Move the clock on only when the day has changed, so nothing else recomputes. */
+  private tick(): void {
+    const now = new Date();
+    if (dayOffset(0, now) !== dayOffset(0, untracked(this.clock))) this.clock.set(now);
   }
 
   /** The first error of a field, once it has been touched or the form submitted. */
@@ -354,9 +379,11 @@ export class ActivityFormPage {
     this.f.sport().value.set(sport);
   }
 
-  protected chooseDay(day: string): void {
+  /** Today (0) or yesterday (1), from the clock as it is when pressed. */
+  protected chooseDay(daysAgo: number): void {
     if (this.editing() || this.saving()) return;
-    this.f.date().value.set(day);
+    this.tick();
+    this.f.date().value.set(dayOffset(daysAgo));
   }
 
   protected readonly showDistance = computed(() => hasDistance(this.model().sport));
@@ -395,6 +422,21 @@ export class ActivityFormPage {
         }),
       );
       return;
+    }
+    // The disclosure rule depends on the account's provider, which a token read back from storage
+    // does not say until the profile loads: never create an activity before knowing it.
+    if (!this.session.viewer()) {
+      this.saving.set(true);
+      try {
+        await this.session.refresh();
+      } finally {
+        this.saving.set(false);
+      }
+      if (!this.session.viewer()) {
+        if (this.session.signedIn())
+          this.error.set('Your profile has not loaded yet. Check your connection and try again.');
+        return;
+      }
     }
     await submit(this.f, async () => {
       await this.run(() => this.api.post<{ id: string }>('/api/activities', toPayload(this.model())));

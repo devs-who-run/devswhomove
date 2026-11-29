@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { Image, Pressable, Text, View } from '@ng-native/components';
 import { NativeNavigation } from '@ng-native/router';
 import type { Activity } from '@devs-who-move/shared-models';
@@ -101,7 +101,8 @@ export class ActivityCard {
   protected readonly kudos = linkedSignal(() => this.activity().kudos ?? 0);
   protected readonly kudoed = linkedSignal(() => !!this.activity().kudoed);
   protected readonly error = linkedSignal({ source: this.activity, computation: () => '' });
-  protected readonly busy = signal(false);
+  /** Reset with the activity: a list recycles a card for another one. */
+  protected readonly busy = linkedSignal({ source: this.activity, computation: () => false });
   protected readonly own = computed(() => this.activity().userId === this.session.viewer()?.id);
 
   protected readonly duration = computed(() => formatDuration(this.activity().duration));
@@ -127,19 +128,23 @@ export class ActivityCard {
       this.error.set('Sign in to give kudos.');
       return;
     }
+    // The card this request is for; a result that comes back after it shows another is dropped.
+    const target = this.activity();
+    const current = () => this.activity() === target;
     this.busy.set(true);
     this.error.set('');
     try {
       const result = await this.api.post<{ kudos: number; kudoed: boolean }>(
-        `/api/activities/${encodeURIComponent(this.activity().id)}/kudos`,
+        `/api/activities/${encodeURIComponent(target.id)}/kudos`,
         { kudos: !this.kudoed() },
       );
+      if (!current()) return;
       this.kudos.set(result.kudos);
       this.kudoed.set(result.kudoed);
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (current()) this.error.set(errorMessage(error));
     } finally {
-      this.busy.set(false);
+      if (current()) this.busy.set(false);
     }
   }
 }

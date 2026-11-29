@@ -1,6 +1,8 @@
+import type { Provider } from '@angular/core';
+import { AppState, type AppStatus } from '@ng-native/device';
 import { render, screen, userEvent, waitFor } from '@ng-native/testing';
 import { NativeNavigation } from '@ng-native/router';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Activity, Profile } from '@devs-who-move/shared-models';
 import { Session } from '../../core/session.ts';
 import { testProviders, type Handler } from '../../testing/fakes.ts';
@@ -42,15 +44,27 @@ const activity: Activity = {
   source: 'web',
 };
 
-async function setup(options: { token?: string | null; id?: string; handler?: Handler } = {}) {
+async function setup(
+  options: {
+    token?: string | null;
+    id?: string;
+    handler?: Handler;
+    viewer?: Profile | null;
+    providers?: Provider[];
+  } = {},
+) {
   const fakes = testProviders({ token: options.token === undefined ? 'dws_t' : options.token, handler: options.handler ?? (() => Response.json({ id: 'new' }, { status: 201 })) });
   const back = vi.fn();
   const result = await render(ActivityFormPage, {
     inputs: options.id ? { id: options.id } : {},
-    providers: [...fakes.providers, { provide: NativeNavigation, useValue: { back } }],
+    providers: [
+      ...fakes.providers,
+      { provide: NativeNavigation, useValue: { back } },
+      ...(options.providers ?? []),
+    ],
   });
   const session = result.componentRef.injector.get(Session);
-  session.viewer.set(viewer);
+  if (options.viewer !== null) session.viewer.set(options.viewer ?? viewer);
   await new Promise((resolve) => setTimeout(resolve, 0));
   return { ...fakes, back, user: userEvent.setup(), session };
 }
@@ -70,6 +84,20 @@ describe('activity form helpers', () => {
     expect(parseWhen('2026-02-31', '10:00')).toBeNull();
     expect(parseWhen('2026-02-03', '24:00')).toBeNull();
     expect(parseWhen('2026-02-03', '7:05')?.getHours()).toBe(7);
+    // A two-digit year is not 19xx.
+    expect(parseWhen('0050-01-01', '10:00')).toBeNull();
+  });
+
+  test('rejects a local time skipped by a daylight-saving change', () => {
+    const zone = process.env['TZ'];
+    process.env['TZ'] = 'America/New_York';
+    try {
+      expect(parseWhen('2017-03-12', '02:30')).toBeNull();
+      expect(parseWhen('2017-03-12', '03:30')?.getHours()).toBe(3);
+    } finally {
+      if (zone === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = zone;
+    }
   });
 
   test('a sport without distance sends none', () => {
@@ -187,4 +215,61 @@ describe('ActivityFormPage', () => {
     expect(patch.url.pathname).toBe('/api/activities/a1');
     expect(body(patch.init)).toEqual({ visibility: 'public' });
   });
+
+  test('Today and Yesterday follow the clock past midnight, keeping the date entered', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 28, 23, 59));
+    let emit: (state: AppStatus) => void = () => undefined;
+    const source = { current: (): AppStatus => 'active', subscribe: (listener: typeof emit) => ((emit = listener), () => undefined) };
+    const { user } = await setup({ providers: [{ provide: AppState.SOURCE, useValue: source }] });
+    expect(screen.getByRole('button', { name: 'Today', selected: true })).toBeTruthy();
+
+    vi.setSystemTime(new Date(2026, 10, 29, 0, 1));
+    emit('background');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    emit('active');
+    // The day entered is kept, and is now yesterday.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yesterday', selected: true })).toBeTruthy());
+    expect(screen.getByDisplayValue('2026-11-28')).toBeTruthy();
+
+    await user.press(screen.getByRole('button', { name: 'Today' }));
+    expect(await screen.findByDisplayValue('2026-11-29')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Today', selected: true })).toBeTruthy();
+  });
+
+  test('a restored session waits for the profile, then asks an AT Protocol account to confirm', async () => {
+    const atproto: Profile = { ...viewer, provider: 'atproto' };
+    const { api, back, user, session } = await setup({
+      viewer: null,
+      handler: (url) =>
+        url.pathname === '/api/bootstrap'
+          ? Response.json({ viewer: atproto })
+          : Response.json({ id: 'new' }, { status: 201 }),
+    });
+    await user.type(screen.getByLabelText('Title'), 'Run');
+    await user.type(screen.getByLabelText('Moving time in minutes'), '30');
+    await user.press(screen.getByRole('switch', { name: 'Public' }));
+    await user.press(screen.getByRole('button', { name: 'Log activity' }));
+    expect(await screen.findByText('Confirm that this activity will be public.')).toBeTruthy();
+    expect(session.viewer()?.provider).toBe('atproto');
+    expect(api.calls.map((call) => call.url.pathname)).toEqual(['/api/bootstrap']);
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  test('without a profile it creates nothing', async () => {
+    const { api, back, user } = await setup({
+      viewer: null,
+      handler: () => Response.json({ error: 'Offline.' }, { status: 503 }),
+    });
+    await user.type(screen.getByLabelText('Title'), 'Run');
+    await user.type(screen.getByLabelText('Moving time in minutes'), '30');
+    await user.press(screen.getByRole('button', { name: 'Log activity' }));
+    expect(await screen.findByText(/Your profile has not loaded yet/)).toBeTruthy();
+    expect(api.calls.map((call) => call.url.pathname)).toEqual(['/api/bootstrap']);
+    expect(back).not.toHaveBeenCalled();
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
