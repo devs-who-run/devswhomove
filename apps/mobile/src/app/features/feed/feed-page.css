@@ -1,0 +1,101 @@
+:host {
+  flex: 1;
+}
+.screen {
+  flex: 1;
+  background-color: var(--page);
+}
+.header-button {
+  color: var(--brand-text);
+  font-size: 17px;
+  font-weight: 600;
+}
+.list {
+  flex: 1;
+}
+.header {
+  gap: 12px;
+  padding-bottom: 12px;
+}
+.row {
+  padding-bottom: 12px;
+}
+.spinner {
+  margin-top: 48px;
+  color: var(--brand);
+}
+.week {
+  gap: 10px;
+  padding: 16px 18px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.week-title {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 800;
+}
+.week-stats {
+  flex-direction: row;
+  gap: 8px;
+}
+.stat {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: var(--metric);
+}
+.stat-value {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+}
+.stat-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.week-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+.empty {
+  align-items: center;
+  gap: 8px;
+  margin: 16px;
+  padding: 24px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.header .empty {
+  margin: 0;
+}
+.empty-title {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
+.empty-body {
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.button {
+  margin-top: 8px;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background-color: var(--brand);
+}
+.button-label {
+  color: var(--on-brand);
+  font-size: 15px;
+  font-weight: 600;
+}
+.error {
+  color: #b3261e;
+  font-size: 14px;
+}
