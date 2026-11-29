@@ -1,6 +1,15 @@
 # Devs Who Move
 
-An Angular 22 application served by a Cloudflare Worker, with D1 persistence. Scaffolded with `create-cloudflare`. The repository root contains the application, Worker, database migrations, and pnpm tooling.
+An Angular 22 application served by a Cloudflare Worker, with D1 persistence. Scaffolded with `create-cloudflare`. The repository is an [Nx](https://nx.dev) workspace:
+
+| Path | Nx project | Contents |
+| --- | --- | --- |
+| `apps/web` | `web` | Angular application and its static assets (`apps/web/public`) |
+| `apps/api` | `api` | Cloudflare Worker, `wrangler.jsonc` and D1 migrations |
+| `apps/vscode-extension` | `vscode-extension` | VS Code movement-nudge extension |
+| `libs/shared/models` | `shared-models` | Types and helpers shared by the app and Worker, imported as `@devs-who-move/shared-models` |
+
+The `pnpm` scripts below call Nx, so `pnpm nx <target> <project>` (for example `pnpm nx test api`) works too. Nx caches build, typecheck and test results; `pnpm run affected` runs them only for projects changed since `main`.
 
 ## Run locally
 
@@ -17,7 +26,7 @@ Commit dependency changes with `pnpm-lock.yaml`. Native dependency build scripts
 
 Open http://127.0.0.1:8787. `pnpm start` configures `APP_URL` for this loopback origin. An empty anonymous community shows **explicitly labelled sample content**, never inserted into the database. After sign-in, the app uses only persisted data. API failures display errors rather than falling back to samples.
 
-All asset requests pass through the Worker so every HTML response receives a fresh CSP nonce. Cloudflare JavaScript Detections reads the nonce from the response header and applies it to its injected bot-protection scripts; fixed script hashes cannot work because those scripts vary per request. HTML responses use `Cache-Control: no-store` to prevent nonce reuse. Non-HTML asset bodies and caching remain unchanged. The Worker owns the Content Security Policy; do not add a second CSP to `public/_headers` or enable `unsafe-inline` for scripts.
+All asset requests pass through the Worker so every HTML response receives a fresh CSP nonce. Cloudflare JavaScript Detections reads the nonce from the response header and applies it to its injected bot-protection scripts; fixed script hashes cannot work because those scripts vary per request. HTML responses use `Cache-Control: no-store` to prevent nonce reuse. Non-HTML asset bodies and caching remain unchanged. The Worker owns the Content Security Policy; do not add a second CSP to `apps/web/public/_headers` or enable `unsafe-inline` for scripts.
 
 For frontend hot reload, run `pnpm run dev:api` and `pnpm run dev:ui` in separate terminals. `dev:api` configures `APP_URL` as `http://127.0.0.1:4200` for the proxy; open http://127.0.0.1:4200. Use the same `127.0.0.1` host for the app and OAuth callback so the state cookie is sent on the loopback redirect.
 
@@ -45,7 +54,7 @@ openssl ecparam -name prime256v1 -genkey -noout \
 openssl rand -base64 32 | tr -d '\n'
 ```
 
-Put each result in `.dev.vars` beside `wrangler.jsonc`; never commit either key. A raw PKCS#8 PEM (`BEGIN PRIVATE KEY`) is also accepted for the signing key, but SEC1 keys (`BEGIN EC PRIVATE KEY`) must be converted with `openssl pkcs8 -topk8 -nocrypt`. If a key is malformed, sign-in returns a 503 naming the misconfigured secret. Use separate keys in production and configure them as Worker secrets. The signing key is published only through the OAuth JWKS endpoint; the private key and encrypted OAuth sessions are never published.
+Put each result in `apps/api/.dev.vars`, beside `apps/api/wrangler.jsonc`; never commit either key. A raw PKCS#8 PEM (`BEGIN PRIVATE KEY`) is also accepted for the signing key, but SEC1 keys (`BEGIN EC PRIVATE KEY`) must be converted with `openssl pkcs8 -topk8 -nocrypt`. If a key is malformed, sign-in returns a 503 naming the misconfigured secret. Use separate keys in production and configure them as Worker secrets. The signing key is published only through the OAuth JWKS endpoint; the private key and encrypted OAuth sessions are never published.
 
 An AT Protocol personal data server (PDS) is public storage. Profiles, activities, and hosted events for AT Protocol accounts are public records; a public record can be copied, indexed, or cached by others and deleting it cannot guarantee those copies disappear. Do not publish precise home/work locations, live location or routes, private contact details, health or other sensitive notes, attendance identities, or information you would not want permanently public. The app warns users and requires confirmation before public writes. Photos are not supported for these accounts. RSVP identities and agent tokens remain in Cloudflare and are not written to the PDS.
 
@@ -185,7 +194,7 @@ Every public activity on a public profile has a **Share** button next to kudos a
 - Mastodon: enter your server (for example `mastodon.social`). It is saved in this browser only.
 - **Copy link**, **Download image**, and the device share sheet where the browser supports it.
 
-The home and app pages, including shared profiles, use the default branded social image. The shared activity link is `/activities/:id`. The Worker adds OpenGraph and `summary_large_image` Twitter tags to that page so networks show a large preview. The image comes from `GET /api/activities/:id/card.png`, a 1200×630 PNG rendered in the Worker. It is drawn as SVG using the site logo in `public/brand/icon.svg` and rasterised with `@resvg/resvg-wasm`. DM Sans and Manrope are bundled in `worker/fonts` under the SIL Open Font License.
+The home and app pages, including shared profiles, use the default branded social image. The shared activity link is `/activities/:id`. The Worker adds OpenGraph and `summary_large_image` Twitter tags to that page so networks show a large preview. The image comes from `GET /api/activities/:id/card.png`, a 1200×630 PNG rendered in the Worker. It is drawn as SVG using the site logo in `apps/web/public/brand/icon.svg` and rasterised with `@resvg/resvg-wasm`. DM Sans and Manrope are bundled in `apps/api/src/fonts` under the SIL Open Font License.
 
 An agent-readable site guide is available at `/llms.txt`; `/llm.txt` redirects to it.
 
@@ -309,9 +318,9 @@ activities were imported, already present, or failed.
 
 ## VS Code movement nudges
 
-The local extension in `vscode-extension/` suggests a walk after sustained editing in a focused VS Code window. It counts time between edits to visible documents, resets after five minutes without edits or when the window loses focus, and starts a fresh session after each reminder. It does not monitor terminal activity or record code, filenames, or timing data remotely. Each window tracks its own session. Adjust or disable reminders in VS Code settings (`devsWhoMove.reminderMinutes`, `devsWhoMove.idleMinutes`, and `devsWhoMove.enabled`).
+The local extension in `apps/vscode-extension/` suggests a walk after sustained editing in a focused VS Code window. It counts time between edits to visible documents, resets after five minutes without edits or when the window loses focus, and starts a fresh session after each reminder. It does not monitor terminal activity or record code, filenames, or timing data remotely. Each window tracks its own session. Adjust or disable reminders in VS Code settings (`devsWhoMove.reminderMinutes`, `devsWhoMove.idleMinutes`, and `devsWhoMove.enabled`).
 
-To try it, open `vscode-extension/` in VS Code and press **F5** to launch an Extension Development Host. Alternatively, package it with `npx @vscode/vsce package` from that directory and install the resulting VSIX using **Extensions: Install from VSIX**. In the extension host, create an agent token with `activities:write` in **Your agents**, then run **Devs Who Move: Set Agent Token** from the Command Palette. The token is stored in VS Code secret storage; use **Devs Who Move: Remove Agent Token** to remove it. `devsWhoMove.serverUrl` defaults to the production server; use an HTTPS origin, or HTTP localhost for local development.
+To try it, open `apps/vscode-extension/` in VS Code and press **F5** to launch an Extension Development Host. Alternatively, package it with `npx @vscode/vsce package` from that directory and install the resulting VSIX using **Extensions: Install from VSIX**. In the extension host, create an agent token with `activities:write` in **Your agents**, then run **Devs Who Move: Set Agent Token** from the Command Palette. The token is stored in VS Code secret storage; use **Devs Who Move: Remove Agent Token** to remove it. `devsWhoMove.serverUrl` defaults to the production server; use an HTTPS origin, or HTTP localhost for local development.
 
 A reminder never logs exercise by itself. After completing a walk, choose **Log a completed walk** on the reminder or run **Devs Who Move: Log a Completed Walk**, enter its duration, and explicitly confirm the public upload. The start time is estimated from the confirmation time and duration. Uploads use the existing agent API and bearer token, so the activity is also available through MCP with an appropriately scoped token. Agent-created activities are public; a private GitHub profile still hides its activities from others, and AT Protocol records are public. No location, notes, or distance are sent. If an upload times out or the server returns an error, check your activities before retrying to avoid duplicates; AT Protocol does not support idempotency keys.
 
@@ -351,13 +360,13 @@ pnpm exec wrangler d1 create devs-who-move
 pnpm exec wrangler r2 bucket create devs-who-move-photos
 ```
 
-Set the returned `database_id` in `wrangler.jsonc`. Set `vars.APP_URL` to the final **HTTPS** origin. Create a separate production GitHub OAuth App with that origin and `/auth/github/callback`.
+Set the returned `database_id` in `apps/api/wrangler.jsonc`. Set `vars.APP_URL` to the final **HTTPS** origin. Create a separate production GitHub OAuth App with that origin and `/auth/github/callback`.
 
 ```sh
-pnpm exec wrangler secret put GITHUB_CLIENT_ID
-pnpm exec wrangler secret put GITHUB_CLIENT_SECRET
-pnpm exec wrangler secret put ATPROTO_OAUTH_PRIVATE_KEY
-pnpm exec wrangler secret put ATPROTO_SESSION_KEY
+pnpm exec wrangler secret put GITHUB_CLIENT_ID -c apps/api/wrangler.jsonc
+pnpm exec wrangler secret put GITHUB_CLIENT_SECRET -c apps/api/wrangler.jsonc
+pnpm exec wrangler secret put ATPROTO_OAUTH_PRIVATE_KEY -c apps/api/wrangler.jsonc
+pnpm exec wrangler secret put ATPROTO_SESSION_KEY -c apps/api/wrangler.jsonc
 pnpm run db:remote   # also run after pulling new migrations
 pnpm run deploy
 ```
@@ -368,9 +377,11 @@ Do not deploy with the placeholder database ID or localhost `APP_URL`. No deploy
 
 ```sh
 pnpm run build
-pnpm run typecheck:worker
+pnpm run typecheck
 pnpm test
 pnpm run test:worker
+pnpm run test:shared
+pnpm run test:extension
 ```
 
 Worker integration tests run in an isolated Miniflare runtime with real D1 SQL, not mocked database responses. They do not use your local or production database. Live GitHub sign-in requires OAuth credentials and is not exercised against GitHub by the automated suite.

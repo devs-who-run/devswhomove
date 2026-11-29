@@ -1,0 +1,47 @@
+{
+  "name": "api",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/api/src",
+  "tags": ["type:app", "scope:api"],
+  "implicitDependencies": ["web"],
+  "targets": {
+    "typecheck": {
+      "command": "tsc -p tsconfig.json --noEmit",
+      "options": { "cwd": "{projectRoot}" }
+    },
+    "test": {
+      "command": "vitest run",
+      "options": { "cwd": "{projectRoot}" }
+    },
+    "dev": {
+      "command": "wrangler dev --var APP_URL:http://127.0.0.1:4200",
+      "options": { "cwd": "{projectRoot}" },
+      "continuous": true
+    },
+    "start": {
+      "dependsOn": ["web:build"],
+      "command": "wrangler dev --var APP_URL:http://127.0.0.1:8787",
+      "options": { "cwd": "{projectRoot}" },
+      "continuous": true
+    },
+    "deploy-check": {
+      "dependsOn": ["web:build"],
+      "command": "wrangler deploy --dry-run",
+      "options": { "cwd": "{projectRoot}" }
+    },
+    "deploy": {
+      "dependsOn": ["web:build"],
+      "command": "wrangler deploy",
+      "options": { "cwd": "{projectRoot}" }
+    },
+    "db-local": {
+      "command": "wrangler d1 migrations apply devs-who-move --local",
+      "options": { "cwd": "{projectRoot}" }
+    },
+    "db-remote": {
+      "command": "wrangler d1 migrations apply devs-who-move --remote",
+      "options": { "cwd": "{projectRoot}" }
+    }
+  }
+}

@@ -13,19 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build Angular
-        run: pnpm run build
-      - name: Typecheck Worker
-        run: pnpm run typecheck:worker
-      - name: Test Angular
-        run: pnpm test
-      - name: Test Worker and D1 integration
-        run: pnpm run test:worker
+      - uses: nrwl/nx-set-shas@v4
+      - name: Build, typecheck and test affected projects
+        run: pnpm nx affected -t build typecheck test
       - name: Validate Cloudflare bundle without deploying
-        run: pnpm exec wrangler deploy --dry-run
+        run: pnpm nx run api:deploy-check

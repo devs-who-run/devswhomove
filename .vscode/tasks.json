@@ -17,9 +17,9 @@
       }
     },
     {
-      "label": "Test app and Worker",
+      "label": "Test all projects",
       "type": "shell",
-      "command": "pnpm test && pnpm run test:worker",
+      "command": "pnpm nx run-many -t test",
       "problemMatcher": []
     }
   ]

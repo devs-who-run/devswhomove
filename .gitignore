@@ -7,7 +7,7 @@
 /bazel-out
 
 # Node
-/node_modules
+node_modules/
 npm-debug.log
 pnpm-debug.log*
 yarn-error.log
@@ -48,3 +48,7 @@ Thumbs.db
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+
+# Nx
+.nx/cache
+.nx/workspace-data
