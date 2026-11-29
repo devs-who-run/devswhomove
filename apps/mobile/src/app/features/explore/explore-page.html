@@ -1,0 +1,291 @@
+<native-header title="Explore" />
+<scroll-view class="screen" keyboardShouldPersistTaps="handled">
+  <view class="body">
+    <text class="title">Explore near you</text>
+    <text class="lede">
+      Routes people have shared, events coming up, and people who move where you do.
+    </text>
+
+    <view class="search">
+      <text-input
+        class="input"
+        placeholder="City or neighbourhood, e.g. Berlin"
+        returnKeyType="search"
+        autoCorrect="false"
+        accessibilityLabel="Place"
+        [maxLength]="80"
+        [(value)]="place"
+        (submitEditing)="searchPlace()"
+      />
+      <pressable
+        accessibilityRole="button"
+        class="button primary"
+        [disabled]="loading()"
+        (press)="searchPlace()"
+      >
+        <text class="label on-brand">Search</text>
+      </pressable>
+    </view>
+
+    @if (fix()) {
+      <pressable accessibilityRole="button" class="button secondary" (press)="clearLocation()">
+        <text class="label">Stop using my location</text>
+      </pressable>
+    } @else {
+      <pressable
+        accessibilityRole="button"
+        class="button secondary"
+        [disabled]="locating()"
+        (press)="useMyLocation()"
+      >
+        <text class="label">{{ locating() ? 'Finding you…' : 'Use my location' }}</text>
+      </pressable>
+    }
+
+    <app-sport-chips [selected]="sport()" (selectedChange)="setSport($event)" />
+
+    <view class="chips" accessibilityLabel="Distance">
+      @for (option of radii; track option) {
+        <pressable
+          accessibilityRole="button"
+          class="chip"
+          [class.selected]="radius() === option"
+          [accessibilityLabel]="'Within ' + option + ' km'"
+          [accessibilityState]="{ selected: radius() === option }"
+          (press)="setRadius(option)"
+        >
+          <text class="chip-label" [class.selected-label]="radius() === option">
+            {{ option }} km
+          </text>
+        </pressable>
+      }
+    </view>
+
+    @if (locationNote()) {
+      <text class="note" accessibilityRole="text">{{ locationNote() }}</text>
+    }
+    @if (error()) {
+      <text class="note error" accessibilityRole="alert">{{ error() }}</text>
+    }
+
+    @if (result(); as found) {
+      <view class="section">
+        <text class="heading" accessibilityRole="header">
+          {{ sport() === 'All' ? 'Routes' : sport() + ' routes' }} shared by members
+        </text>
+        @if (areaLabel(); as area) {
+          <text class="subheading">Within {{ found.radius }} km of {{ area }}</text>
+        }
+        @if (!found.origin) {
+          <view class="empty">
+            <text class="empty-title">Where are you moving?</text>
+            <text class="empty-body">
+              We couldn’t tell your area. Share your location or search a place to see routes nearby.
+            </text>
+            <pressable accessibilityRole="button" class="small-button" (press)="useMyLocation()">
+              <text class="small-label">Use my location</text>
+            </pressable>
+          </view>
+        } @else {
+          @for (route of found.routes; track route.id) {
+            <pressable
+              accessibilityRole="button"
+              class="card"
+              [accessibilityLabel]="route.title + ', ' + route.sport + ', ' + away(route.distanceKm)"
+              (press)="openActivity(route.id)"
+            >
+              <view class="thumb">
+                @if (outline(route.id, route.segments); as svg) {
+                  <ng-icon [svg]="svg" [size]="64" color="var(--brand)" />
+                }
+              </view>
+              <view class="card-body">
+                <view class="meta">
+                  <ng-icon [svg]="sportIcon(route.sport)" [size]="14" color="var(--brand-text)" />
+                  <text class="meta-sport">{{ route.sport }}</text>
+                  <text class="meta-away">· {{ away(route.distanceKm) }}</text>
+                </view>
+                <text class="card-title" [numberOfLines]="2">{{ route.title }}</text>
+                <text class="stats">
+                  @if (route.distance) {
+                    {{ distance(route.distance) }} ·
+                  }
+                  {{ duration(route.duration) }}
+                  @if (route.sport === 'Running' || route.sport === 'Walking') {
+                    @if (pace(route.distance, route.duration); as routePace) {
+                      · {{ routePace }}
+                    }
+                  }
+                </text>
+                <text class="byline" [numberOfLines]="1">
+                  {{ route.name }} · {{ shortDate(route.occurredAt) }}
+                </text>
+              </view>
+            </pressable>
+          } @empty {
+            @if (mapped()?.routes?.length || mappedLoading()) {
+              <text class="empty-line">
+                No one has shared a {{ sportLower() }}route within {{ found.radius }} km yet.
+              </text>
+            } @else {
+              <view class="empty">
+                <text class="empty-title">
+                  No one has shared a {{ sportLower() }}route within {{ found.radius }} km yet.
+                </text>
+                <text class="empty-body">
+                  Routes show up here when someone adds a GPX file to an activity and chooses to
+                  share its outline.
+                </text>
+                @if (widerRadius(); as wider) {
+                  <pressable
+                    accessibilityRole="button"
+                    class="small-button"
+                    (press)="setRadius(wider)"
+                  >
+                    <text class="small-label">Search within {{ wider }} km</text>
+                  </pressable>
+                }
+              </view>
+            }
+          }
+        }
+      </view>
+
+      @if (found.origin && mappedApplies()) {
+        <view class="section">
+          <text class="heading" accessibilityRole="header">Mapped routes nearby</text>
+          <text class="subheading">From OpenStreetMap</text>
+          @if (mappedLoading()) {
+            <text class="empty-line">Looking up mapped routes…</text>
+          } @else if (mapped(); as mappedResult) {
+            @if (mappedResult.status === 'unavailable') {
+              <text class="empty-line">
+                OpenStreetMap routes aren’t available right now. Try again later.
+              </text>
+            } @else {
+              @for (route of mappedResult.routes; track route.id) {
+                <pressable
+                  accessibilityRole="link"
+                  class="card"
+                  [accessibilityLabel]="route.name + ', ' + kind(route.kind) + ', opens OpenStreetMap'"
+                  (press)="openUrl(route.url)"
+                >
+                  <view class="thumb">
+                    @if (outline(route.id, route.segments); as svg) {
+                      <ng-icon [svg]="svg" [size]="64" color="var(--metric)" />
+                    }
+                  </view>
+                  <view class="card-body">
+                    <view class="meta">
+                      <text class="meta-sport">{{ kind(route.kind) }}</text>
+                      <text class="meta-away">· {{ away(route.distanceKm, 0) }}</text>
+                    </view>
+                    <text class="card-title" [numberOfLines]="2">{{ route.name }}</text>
+                    <text class="stats">{{ distance(route.lengthKm) }} mapped</text>
+                  </view>
+                </pressable>
+              } @empty {
+                <text class="empty-line">No mapped routes within {{ found.radius }} km.</text>
+              }
+              @if (mappedResult.stale) {
+                <text class="fine-print">
+                  Showing routes saved from an earlier lookup, because OpenStreetMap couldn’t be
+                  reached just now.
+                </text>
+              }
+              <text class="fine-print" pressable accessibilityRole="link" (press)="openCopyright()">
+                Route data © OpenStreetMap contributors, available under the ODbL.
+              </text>
+            }
+          }
+        </view>
+      }
+
+      <view class="section">
+        <text class="heading" accessibilityRole="header">Upcoming events</text>
+        @if (found.query) {
+          <text class="subheading">Matching “{{ found.query }}”</text>
+        }
+        @for (event of found.events; track event.id) {
+          <pressable
+            accessibilityRole="button"
+            class="row"
+            [accessibilityLabel]="event.title"
+            (press)="openEvent(event.id)"
+          >
+            <view class="date-tile">
+              <text class="date-month">{{ dateTile(event.startsAt).month }}</text>
+              <text class="date-day">{{ dateTile(event.startsAt).day }}</text>
+            </view>
+            <view class="row-body">
+              <text class="row-title" [numberOfLines]="1">{{ event.title }}</text>
+              <text class="row-line" [numberOfLines]="1">
+                {{ event.sport }} · {{ dayAndTime(event.startsAt) }} · {{ event.location }}
+              </text>
+            </view>
+          </pressable>
+        } @empty {
+          <text class="empty-line">
+            No upcoming events{{ found.query ? ' match “' + found.query + '”' : '' }}.
+          </text>
+        }
+      </view>
+
+      <view class="section">
+        <text class="heading" accessibilityRole="header">People</text>
+        @if (found.place) {
+          <text class="subheading">In {{ found.place }}</text>
+        }
+        @if (!found.place) {
+          <text class="empty-line">Search a place to find people who move there.</text>
+        } @else {
+          @for (person of found.people; track person.id) {
+            <pressable
+              accessibilityRole="button"
+              class="row"
+              [accessibilityLabel]="person.name"
+              (press)="openProfile(person.username)"
+            >
+              <view class="avatar">
+                @if (person.avatar) {
+                  <image class="avatar-image" [source]="{ uri: person.avatar }" />
+                } @else {
+                  <text class="avatar-initial">{{ person.name.charAt(0) }}</text>
+                }
+              </view>
+              <view class="row-body">
+                <text class="row-title" [numberOfLines]="1">{{ person.name }}</text>
+                @if (person.location) {
+                  <text class="row-line" [numberOfLines]="1">{{ person.location }}</text>
+                }
+              </view>
+              <view class="person-sports">
+                @for (personSport of person.sports; track personSport) {
+                  <ng-icon
+                    [svg]="sportIcon(personSport)"
+                    [size]="16"
+                    color="var(--muted)"
+                    [accessibilityLabel]="personSport"
+                  />
+                }
+              </view>
+            </pressable>
+          } @empty {
+            <text class="empty-line">No public profiles list {{ found.place }} yet.</text>
+          }
+        }
+      </view>
+    } @else if (loading()) {
+      <view class="loading">
+        <activity-indicator class="spinner" />
+        <text class="empty-line">Looking around…</text>
+      </view>
+    }
+
+    <text class="fine-print privacy">
+      Your location is rounded to about 1 km on your phone and is never saved. Only routes their
+      owners chose to share appear here, already trimmed at the start and end. Mapped routes are
+      looked up by our server, so OpenStreetMap never sees your IP address or exact location.
+    </text>
+  </view>
+</scroll-view>
