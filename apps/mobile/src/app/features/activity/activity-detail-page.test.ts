@@ -1,0 +1,172 @@
+import { render, screen, userEvent, waitFor } from '@ng-native/testing';
+import { describe, expect, test } from 'vitest';
+import type { ActivityComment } from '@devs-who-move/shared-models';
+import { Session } from '../../core/session.ts';
+import { TEST_API } from '../../testing/fakes.ts';
+import { activity, bodyOf, comment, routes, setup, viewer } from '../feed/feed-testing.ts';
+import { ActivityDetailPage } from './activity-detail-page.ts';
+
+const calls = (api: { calls: { url: URL; init: RequestInit }[] }) =>
+  api.calls.map((call) => `${call.init.method ?? 'GET'} ${call.url.pathname}`);
+
+async function renderAsViewer(providers: unknown[], asViewer = true) {
+  const result = await render(ActivityDetailPage, {
+    providers: providers as never,
+    inputs: { id: 'a1' },
+  });
+  if (asViewer) {
+    result.componentRef.injector.get(Session).viewer.set(viewer);
+    await result.detectChanges();
+  }
+  return result;
+}
+
+describe('ActivityDetailPage', () => {
+  test('loads the activity, its photo and comments', async () => {
+    const { providers, api } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () =>
+          Response.json({
+            activity: activity({ photo: '/api/activities/a1/photo?v=abc', importSource: 'garmin' }),
+          }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments: [comment()] }),
+      }),
+    });
+    await renderAsViewer(providers);
+    expect(await screen.findByText('Easy pace by the river.')).toBeTruthy();
+    expect(screen.getByText('Nice one!')).toBeTruthy();
+    expect(screen.getByText('1 comment')).toBeTruthy();
+    expect(screen.getByText('6 km')).toBeTruthy();
+    expect(screen.getByText('· Imported from Garmin')).toBeTruthy();
+    expect(calls(api).sort()).toEqual(['GET /api/activities/a1', 'GET /api/activities/a1/comments']);
+    const photo = screen.getByLabelText('Photo from Morning run');
+    expect(JSON.stringify(photo.props)).toContain(`${TEST_API}/api/activities/a1/photo?v=abc`);
+    expect(JSON.stringify(photo.props)).toContain('Bearer dws_t');
+    // Not the owner: no edit or delete.
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  test('signed out, it still shows a public activity and asks to sign in to comment', async () => {
+    const { providers, navigation } = setup({
+      handler: routes({
+        'GET /api/activities/a1': () => Response.json({ activity: activity() }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments: [] }),
+      }),
+    });
+    await renderAsViewer(providers, false);
+    expect(await screen.findByText('No comments yet. Say something encouraging.')).toBeTruthy();
+    expect(screen.queryByLabelText('Add a comment')).toBeNull();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Sign in to give kudos and comment' }));
+    expect(navigation.pushed).toEqual(['/sign-in']);
+  });
+
+  test('a missing activity shows the Worker error', async () => {
+    const { providers } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () =>
+          Response.json({ error: 'Activity is private or does not exist.' }, { status: 404 }),
+      }),
+    });
+    await renderAsViewer(providers);
+    expect(await screen.findByText('Activity is private or does not exist.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  test('gives kudos', async () => {
+    const { providers, api } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () => Response.json({ activity: activity() }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments: [] }),
+        'POST /api/activities/a1/kudos': () => Response.json({ kudos: 3, kudoed: true }),
+      }),
+    });
+    await renderAsViewer(providers);
+    await userEvent.setup().press(await screen.findByRole('button', { name: 'Give kudos' }));
+    expect(await screen.findByRole('button', { name: 'Remove kudos' })).toBeTruthy();
+    expect(screen.getByText('3 kudos · given')).toBeTruthy();
+    const post = api.calls.find((call) => call.init.method === 'POST')!;
+    expect(bodyOf(post.init)).toEqual({ kudos: true });
+  });
+
+  test('adds a comment and deletes your own', async () => {
+    let comments: ActivityComment[] = [comment()];
+    const { providers, api, dialogs } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () => Response.json({ activity: activity() }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments }),
+        'POST /api/activities/a1/comments': (_url, init) => {
+          const { body } = bodyOf(init) as { body: string };
+          const added = comment({
+            id: 'c2',
+            body,
+            author: { id: 'u1', username: 'ada', name: 'Ada Lovelace', avatar: '' },
+            canDelete: true,
+          });
+          comments = [...comments, added];
+          return Response.json({ comment: added }, { status: 201 });
+        },
+        'DELETE /api/activities/a1/comments/c2': () => {
+          comments = comments.filter((item) => item.id !== 'c2');
+          return Response.json({ ok: true });
+        },
+      }),
+    });
+    await renderAsViewer(providers);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Add a comment'), '  Great run!  ');
+    await user.press(screen.getByRole('button', { name: 'Post' }));
+    expect(await screen.findByText('Great run!')).toBeTruthy();
+    expect(screen.getByText('2 comments')).toBeTruthy();
+    const post = api.calls.find((call) => call.init.method === 'POST')!;
+    expect(bodyOf(post.init)).toEqual({ body: 'Great run!' });
+
+    await user.press(screen.getByRole('button', { name: 'Delete comment: Great run!' }));
+    await waitFor(() => expect(screen.queryByText('Great run!')).toBeNull());
+    expect(dialogs.asked).toEqual(['Delete this comment?']);
+    expect(calls(api)).toContain('DELETE /api/activities/a1/comments/c2');
+    expect(screen.getByText('1 comment')).toBeTruthy();
+  });
+
+  test('the owner edits, and deletes after confirming', async () => {
+    const { providers, api, navigation, dialogs } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'GET /api/activities/a1': () => Response.json({ activity: activity({ userId: 'u1' }) }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments: [] }),
+        'DELETE /api/activities/a1': () => Response.json({ ok: true }),
+      }),
+    });
+    await renderAsViewer(providers);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole('button', { name: 'Edit' }));
+    expect(navigation.pushed).toEqual([['/activities', 'a1', 'edit']]);
+    // No kudos on your own activity.
+    await user.press(screen.getByRole('button', { name: 'Give kudos' }));
+    expect(calls(api)).not.toContain('POST /api/activities/a1/kudos');
+
+    await user.press(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(navigation.backs).toBe(1));
+    expect(dialogs.asked).toEqual(['Delete "Morning run"?']);
+    expect(calls(api)).toContain('DELETE /api/activities/a1');
+  });
+
+  test('cancelling the delete keeps the activity', async () => {
+    const { providers, api, navigation } = setup({
+      token: 'dws_t',
+      confirm: false,
+      handler: routes({
+        'GET /api/activities/a1': () => Response.json({ activity: activity({ userId: 'u1' }) }),
+        'GET /api/activities/a1/comments': () => Response.json({ comments: [] }),
+      }),
+    });
+    await renderAsViewer(providers);
+    await userEvent.setup().press(await screen.findByRole('button', { name: 'Delete' }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(navigation.backs).toBe(0);
+    expect(calls(api)).not.toContain('DELETE /api/activities/a1');
+  });
+});
