@@ -20,5 +20,6 @@
       "inputs": ["default", "^production"]
     }
   },
-  "defaultBase": "main"
+  "defaultBase": "main",
+  "nxCloudId": "6b0c0eb60af55ca3fc709d0d"
 }
