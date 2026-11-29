@@ -45,6 +45,18 @@ interface Point {
   lng: number;
 }
 
+/** A searched place: the text submitted, and where it geocoded to, if anywhere. */
+interface PlaceSearch {
+  query: string;
+  placed: (Point & { label: string }) | null;
+}
+
+/** What a shown result was asked for, so its headings never describe a later request. */
+interface Applied {
+  sport: Sport | 'All';
+  placed: PlaceSearch['placed'];
+}
+
 /**
  * Public routes near you, upcoming events, and people by place name: the web app's Explore page.
  *
@@ -83,18 +95,22 @@ export class ExplorePage {
   protected readonly place = signal('');
   /** The device position, coarse. */
   protected readonly fix = signal<Point | null>(null);
-  /** Where the searched place geocoded to, with its name. */
-  protected readonly placed = signal<(Point & { label: string }) | null>(null);
+  /** The place search in effect: its text and where it geocoded to, kept together. */
+  private readonly placeSearch = signal<PlaceSearch>({ query: '', placed: null });
   protected readonly locating = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly locationNote = signal('');
   protected readonly result = signal<ExploreResult | null>(null);
+  /** The sport and place the shown `result` was asked for, replaced only with a new result. */
+  protected readonly applied = signal<Applied>({ sport: 'All', placed: null });
   /** OpenStreetMap routes, loaded after the main results because Overpass can be slow. */
   protected readonly mapped = signal<MappedRoutesResult | null>(null);
   protected readonly mappedLoading = signal(false);
-  protected readonly mappedApplies = computed(() => MAPPED_SPORTS.includes(this.sport()));
+  protected readonly mappedApplies = computed(() => MAPPED_SPORTS.includes(this.applied().sport));
   private request = 0;
+  /** Counts place and location actions, so an earlier one still awaiting is dropped. */
+  private placeAction = 0;
 
   protected readonly widerRadius = computed(
     () => EXPLORE_RADII.find((option) => option > (this.result()?.radius ?? this.radius())) ?? null,
@@ -103,15 +119,16 @@ export class ExplorePage {
   protected readonly areaLabel = computed(() => {
     const origin = this.result()?.origin;
     if (!origin) return null;
-    const placed = this.placed();
+    const placed = this.applied().placed;
     if (placed) return placed.label;
     if (origin.source === 'device') return 'your location';
     return origin.label ? `${origin.label} (approximate)` : 'your approximate area';
   });
 
-  protected readonly sportLower = computed(() =>
-    this.sport() === 'All' ? '' : `${this.sport().toLowerCase()} `,
-  );
+  protected readonly sportLower = computed(() => {
+    const sport = this.applied().sport;
+    return sport === 'All' ? '' : `${sport.toLowerCase()} `;
+  });
 
   protected readonly away = away;
   protected readonly pace = pace;
@@ -152,14 +169,16 @@ export class ExplorePage {
   }
 
   protected async useMyLocation(): Promise<void> {
-    if (await this.locate()) {
-      this.placed.set(null);
+    const action = ++this.placeAction;
+    if ((await this.locate()) && action === this.placeAction) {
+      this.placeSearch.set({ query: '', placed: null });
       this.place.set('');
       await this.search();
     }
   }
 
   protected clearLocation(): void {
+    ++this.placeAction;
     this.fix.set(null);
     this.locationNote.set('');
     void this.search();
@@ -167,19 +186,22 @@ export class ExplorePage {
 
   /** Search the typed place: geocoded on the phone where it can be, and by name either way. */
   protected async searchPlace(): Promise<void> {
-    const place = this.place().trim();
-    this.placed.set(null);
-    if (place) {
+    const action = ++this.placeAction;
+    const query = this.place().trim();
+    let placed: PlaceSearch['placed'] = null;
+    if (query) {
       let found: { latitude: number; longitude: number }[] = [];
       try {
-        found = await this.location.geocode(place);
+        found = await this.location.geocode(query);
       } catch {
         // No geocoder: the Worker still matches events and people by name.
       }
+      // A newer place search or location change has taken over.
+      if (action !== this.placeAction) return;
       const best = found[0];
-      if (best)
-        this.placed.set({ lat: coarse(best.latitude), lng: coarse(best.longitude), label: place });
+      if (best) placed = { lat: coarse(best.latitude), lng: coarse(best.longitude), label: query };
     }
+    this.placeSearch.set({ query, placed });
     await this.search();
   }
 
@@ -224,21 +246,24 @@ export class ExplorePage {
   protected async search(): Promise<void> {
     const current = ++this.request;
     this.mappedLoading.set(false);
-    const origin = this.placed() ?? this.fix();
-    const query = this.place().trim();
+    // The query and its coordinates come from one snapshot, never from the text box as it is now.
+    const { query, placed } = this.placeSearch();
+    const origin = placed ?? this.fix();
+    const sport = this.sport();
     this.loading.set(true);
     try {
       const result = await this.api.get<ExploreResult>('/api/explore', {
         radius: this.radius(),
         lat: origin?.lat,
         lng: origin?.lng,
-        sport: this.sport() === 'All' ? undefined : this.sport(),
+        sport: sport === 'All' ? undefined : sport,
         q: query || undefined,
       });
       if (current !== this.request) return;
       this.result.set(result);
+      this.applied.set({ sport, placed });
       this.error.set('');
-      void this.loadMapped(current, result);
+      void this.loadMapped(current, result, sport);
     } catch (error) {
       if (current === this.request) this.error.set(errorMessage(error));
     } finally {
@@ -246,7 +271,7 @@ export class ExplorePage {
     }
   }
 
-  private async loadMapped(current: number, result: ExploreResult): Promise<void> {
+  private async loadMapped(current: number, result: ExploreResult, sport: Sport | 'All'): Promise<void> {
     this.mapped.set(null);
     if (!result.origin || !this.mappedApplies()) return;
     this.mappedLoading.set(true);
@@ -255,7 +280,7 @@ export class ExplorePage {
         lat: result.origin.lat,
         lng: result.origin.lng,
         radius: result.radius,
-        sport: this.sport() === 'All' ? undefined : this.sport(),
+        sport: sport === 'All' ? undefined : sport,
       });
       if (current === this.request) this.mapped.set(mapped);
     } catch {

@@ -11,7 +11,11 @@ import { away, pace, routeSvg } from './explore-format.ts';
 type Answer = 'granted' | 'denied';
 
 /** expo-location, somewhere in Berlin, answering the permission dialog with `answer`. */
-function fakeLocation(answer: Answer, geocoded: Record<string, [number, number]> = {}) {
+function fakeLocation(
+  answer: Answer,
+  geocoded: Record<string, [number, number]> = {},
+  delay: (address: string) => Promise<void> = async () => {},
+) {
   let status: 'granted' | 'denied' | 'undetermined' = 'undetermined';
   const response = () => ({ status, granted: status === 'granted', canAskAgain: status !== 'denied' });
   const calls = { requested: 0, geocoded: [] as string[] };
@@ -38,6 +42,7 @@ function fakeLocation(answer: Answer, geocoded: Record<string, [number, number]>
     watchPositionAsync: async () => ({ remove() {} }),
     geocodeAsync: async (address) => {
       calls.geocoded.push(address);
+      await delay(address);
       const found = geocoded[address];
       return found ? [{ latitude: found[0], longitude: found[1] }] : [];
     },
@@ -116,8 +121,12 @@ const handler: Handler = (url) => {
   return undefined;
 };
 
-async function setup(answer: Answer, geocoded: Record<string, [number, number]> = {}) {
-  const location = fakeLocation(answer, geocoded);
+async function setup(
+  answer: Answer,
+  geocoded: Record<string, [number, number]> = {},
+  options: { handler?: Handler; delay?: (address: string) => Promise<void> } = {},
+) {
+  const location = fakeLocation(answer, geocoded, options.delay);
   const pushed: unknown[] = [];
   const opened: string[] = [];
   const browser: NativeBrowser = {
@@ -127,7 +136,7 @@ async function setup(answer: Answer, geocoded: Record<string, [number, number]> 
     },
     openAuthSessionAsync: async () => ({ type: 'cancel' }),
   };
-  const fakes = testProviders({ token: null, handler, browser });
+  const fakes = testProviders({ token: null, handler: options.handler ?? handler, browser });
   await render(ExplorePage, {
     os: 'ios',
     providers: [
@@ -245,6 +254,94 @@ describe('ExplorePage', () => {
     await waitFor(() => expect(explore()).toHaveLength(4));
     expect(explore()[3]!.url.searchParams.get('radius')).toBe('50');
     expect(explore()[3]!.url.searchParams.get('sport')).toBe('Tennis');
+  });
+});
+
+describe('ExplorePage stale searches', () => {
+  /** The Worker, failing /api/explore while `failing.on` is set. */
+  function flaky() {
+    const failing = { on: false };
+    const flakyHandler: Handler = (url, init) =>
+      failing.on && url.pathname === '/api/explore'
+        ? Response.json({ error: 'Explore is down.' }, { status: 503 })
+        : handler(url, init);
+    return { failing, handler: flakyHandler };
+  }
+
+  test('a failed sport search keeps the shown results under their own sport', async () => {
+    const { failing, handler: flakyHandler } = flaky();
+    const { user } = await setup('granted', {}, { handler: flakyHandler });
+    await screen.findByText('Routes shared by members');
+
+    failing.on = true;
+    await user.press(screen.getByRole('button', { name: 'Cycling' }));
+    await screen.findByText('Explore is down.');
+    expect(screen.getByText('Routes shared by members')).toBeTruthy();
+    expect(screen.queryByText('Cycling routes shared by members')).toBeNull();
+  });
+
+  test('a failed place search keeps the shown area label', async () => {
+    const { failing, handler: flakyHandler } = flaky();
+    const { user } = await setup('granted', { Hamburg: [53.55108, 9.99368] }, { handler: flakyHandler });
+    await screen.findByText(/Within 25 km of your location/);
+
+    failing.on = true;
+    await user.type(screen.getByLabelText('Place'), 'Hamburg');
+    await user.press(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByText('Explore is down.');
+    expect(screen.getByText(/Within 25 km of your location/)).toBeTruthy();
+    expect(screen.queryByText(/Within 25 km of Hamburg/)).toBeNull();
+  });
+
+  test('the place sent is the one geocoded, even if the text changes meanwhile', async () => {
+    const pending: Record<string, () => void> = {};
+    const { explore, user } = await setup(
+      'granted',
+      { Hamburg: [53.55108, 9.99368], Munich: [48.13743, 11.57549] },
+      { delay: (address) => new Promise((resolve) => (pending[address] = resolve)) },
+    );
+    await screen.findByText('Tempelhof loop');
+
+    await user.type(screen.getByLabelText('Place'), 'Hamburg');
+    await user.press(screen.getByRole('button', { name: 'Search' }));
+    await user.clear(screen.getByLabelText('Place'));
+    await user.type(screen.getByLabelText('Place'), 'Berlin');
+    pending['Hamburg']!();
+    await waitFor(() => expect(explore()).toHaveLength(2));
+    let params = explore()[1]!.url.searchParams;
+    expect(params.get('q')).toBe('Hamburg');
+    expect(params.get('lat')).toBe('53.55');
+
+    // A sport change reuses the searched place, not the unsent text.
+    await user.press(screen.getByRole('button', { name: 'Cycling' }));
+    await waitFor(() => expect(explore()).toHaveLength(3));
+    params = explore()[2]!.url.searchParams;
+    expect(params.get('q')).toBe('Hamburg');
+    expect(params.get('lat')).toBe('53.55');
+  });
+
+  test('an earlier geocode that answers last is dropped', async () => {
+    const pending: Record<string, () => void> = {};
+    const { explore, user } = await setup(
+      'granted',
+      { Hamburg: [53.55108, 9.99368], Munich: [48.13743, 11.57549] },
+      { delay: (address) => new Promise((resolve) => (pending[address] = resolve)) },
+    );
+    await screen.findByText('Tempelhof loop');
+
+    await user.type(screen.getByLabelText('Place'), 'Hamburg');
+    await user.press(screen.getByRole('button', { name: 'Search' }));
+    await user.clear(screen.getByLabelText('Place'));
+    await user.type(screen.getByLabelText('Place'), 'Munich');
+    await user.press(screen.getByRole('button', { name: 'Search' }));
+    pending['Munich']!();
+    await screen.findByText(/Within 25 km of Munich/);
+    pending['Hamburg']!();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(explore()).toHaveLength(2);
+    expect(explore()[1]!.url.searchParams.get('q')).toBe('Munich');
+    expect(screen.getByText(/Within 25 km of Munich/)).toBeTruthy();
   });
 });
 
