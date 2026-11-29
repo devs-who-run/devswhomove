@@ -1,0 +1,8 @@
+{
+  "name": "shared-design-tokens",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "libs/shared/design-tokens/src",
+  "tags": ["type:lib", "scope:shared"],
+  "targets": {}
+}

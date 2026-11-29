@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "DevsWhoMove",
+    "slug": "devswhomove",
+    "version": "1.0.0",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.devswhomove.mobile",
+      "buildNumber": "1"
+    },
+    "android": {
+      "package": "com.devswhomove.mobile",
+      "versionCode": 1,
+      "predictiveBackGestureEnabled": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#234d3c"
+      }
+    },
+    "scheme": "devswhomove",
+    "extra": {
+      "router": {
+        "root": "src/app"
+      }
+    },
+    "plugins": [
+      "@ng-native/metro",
+      "expo-web-browser",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "DevsWhoMove uses your location to show routes, people and events near you."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#234d3c",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0e1814"
+          }
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
+  }
+}

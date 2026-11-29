@@ -101,6 +101,8 @@ describe('GitHub OAuth protocol with mocked GitHub responses', () => {
           '0016_strava_tombstones_and_retry.sql',
           '0010_activity_routes.sql',
           '0011_route_centers.sql',
+          '0017_osm_route_cache.sql',
+          '0018_mobile_auth_codes.sql',
         ].map((file) => readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8')),
       )
     ).join(';');
@@ -320,6 +322,311 @@ describe('GitHub OAuth protocol with mocked GitHub responses', () => {
       name: 'Custom name',
       bio: 'My bio',
       visibility: 'public',
+    });
+  });
+  describe('mobile sign-in handoff', () => {
+    const verifier = 'mobile-verifier_0123456789abcdefghijklmnopqrstuvwxyz.~';
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+
+    /** The value a response sets for a cookie, as the browser would send it back. */
+    function setValue(response: { headers: Headers }, name: string): string {
+      const header = response.headers.getSetCookie().find((value) => value.startsWith(`${name}=`));
+      return header ? header.slice(name.length + 1).split(';')[0]! : '';
+    }
+
+    async function mobileStart(value = challenge) {
+      const start = await runtime.dispatchFetch(`${origin}/auth/github?mobile_challenge=${value}`, {
+        redirect: 'manual',
+      });
+      const state = new URL(start.headers.get('Location')!).searchParams.get('state')!;
+      return { start, state, mobileCookie: setValue(start, 'dwm_mobile_challenge') };
+    }
+
+    async function mobileCode(): Promise<{ response: globalThis.Response; code: string }> {
+      const { state, mobileCookie } = await mobileStart();
+      const response = await runtime.dispatchFetch(
+        `${origin}/auth/github/callback?code=ok&state=${state}`,
+        {
+          headers: { Cookie: `dwm_oauth_state=${state}; dwm_mobile_challenge=${mobileCookie}` },
+          redirect: 'manual',
+        },
+      );
+      const location = response.headers.get('Location') ?? '';
+      return {
+        response: response as unknown as globalThis.Response,
+        code: location.startsWith('devswhomove://auth?code=') ? location.slice(24) : '',
+      };
+    }
+
+    function exchange(payload: unknown, headers: Record<string, string> = {}) {
+      return runtime.dispatchFetch(`${origin}/api/mobile/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(payload),
+      });
+    }
+
+    it('sets a challenge cookie on start and rejects malformed challenges', async () => {
+      expect(challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const { start, state } = await mobileStart();
+      expect(start.status).toBe(302);
+      const cookies = start.headers.getSetCookie();
+      // Bound to the OAuth state of this sign-in, so another start cannot swap it.
+      expect(cookies).toContain(
+        `dwm_mobile_challenge=${state}.${challenge}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600; Secure`,
+      );
+      expect(cookies.some((value) => value.startsWith('dwm_oauth_state='))).toBe(true);
+      for (const bad of ['short', `${challenge}=`, `${challenge.slice(0, 42)}+`]) {
+        const rejected = await runtime.dispatchFetch(
+          `${origin}/auth/github?mobile_challenge=${encodeURIComponent(bad)}`,
+          { redirect: 'manual' },
+        );
+        expect(rejected.status).toBe(400);
+        expect(rejected.headers.get('Set-Cookie')).toBeNull();
+      }
+      const atproto = await runtime.dispatchFetch(
+        `${origin}/auth/atproto?handle=runner.example&mobile_challenge=bad`,
+        { redirect: 'manual' },
+      );
+      expect(atproto.status).toBe(400);
+      const plain = await runtime.dispatchFetch(`${origin}/auth/github`, { redirect: 'manual' });
+      expect(plain.headers.getSetCookie()).toHaveLength(1);
+      const leftover = await runtime.dispatchFetch(`${origin}/auth/github`, {
+        headers: { Cookie: `dwm_mobile_challenge=${challenge}` },
+        redirect: 'manual',
+      });
+      expect(
+        leftover.headers.getSetCookie().find((value) => value.startsWith('dwm_mobile_challenge=')),
+      ).toContain('Max-Age=0');
+    });
+
+    it('redirects a mobile callback to the app with a one-time code and no browser session', async () => {
+      const { response, code } = await mobileCode();
+      expect(response.status).toBe(302);
+      expect(code).toMatch(/^[a-f0-9]{64}$/);
+      const cookies = response.headers.getSetCookie();
+      expect(cookies.some((value) => value.startsWith('dwm_session='))).toBe(false);
+      expect(cookies.find((value) => value.startsWith('dwm_oauth_state='))).toContain('Max-Age=0');
+      expect(cookies.find((value) => value.startsWith('dwm_mobile_challenge='))).toContain(
+        'Max-Age=0',
+      );
+      const stored = await db
+        .prepare('SELECT code_hash, challenge, provider, expires_at FROM mobile_auth_codes')
+        .all<{ code_hash: string; challenge: string; provider: string; expires_at: string }>();
+      const row = stored.results.find(
+        (item) => item.code_hash === createHash('sha256').update(code).digest('hex'),
+      );
+      expect(row).toMatchObject({ challenge, provider: 'github' });
+      expect(Date.parse(row!.expires_at) - Date.now()).toBeLessThanOrEqual(5 * 60_000);
+    });
+
+    it('sends mobile callback failures back to the app instead of an error page', async () => {
+      const response = await runtime.dispatchFetch(
+        `${origin}/auth/github/callback?code=ok&state=wrong`,
+        {
+          headers: { Cookie: `dwm_oauth_state=other; dwm_mobile_challenge=other.${challenge}` },
+          redirect: 'manual',
+        },
+      );
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe(
+        `devswhomove://auth?error=${encodeURIComponent('Sign-in state expired or invalid. Please try again.')}`,
+      );
+      const cookies = response.headers.getSetCookie();
+      expect(cookies.find((value) => value.startsWith('dwm_mobile_challenge='))).toContain(
+        'Max-Age=0',
+      );
+      expect(cookies.some((value) => value.startsWith('dwm_session='))).toBe(false);
+    });
+
+    it('does not redeem a challenge set by a later sign-in start in the same browser', async () => {
+      const { state, mobileCookie } = await mobileStart();
+      expect(mobileCookie).toBe(`${state}.${challenge}`);
+      // Another tab starts a mobile sign-in (any provider) with its own challenge: the shared
+      // cookie now holds that start's state and challenge.
+      const other = createHash('sha256')
+        .update('attacker-verifier-0123456789abcdefghijklmnop')
+        .digest('base64url');
+      const response = await runtime.dispatchFetch(
+        `${origin}/auth/github/callback?code=ok&state=${state}`,
+        {
+          headers: {
+            Cookie: `dwm_oauth_state=${state}; dwm_mobile_challenge=someone-else.${other}`,
+          },
+          redirect: 'manual',
+        },
+      );
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe(
+        `devswhomove://auth?error=${encodeURIComponent('Sign-in expired. Please try again.')}`,
+      );
+      expect(
+        response.headers.getSetCookie().some((value) => value.startsWith('dwm_session=')),
+      ).toBe(false);
+      expect(
+        await db
+          .prepare('SELECT COUNT(*) AS count FROM mobile_auth_codes WHERE challenge = ?')
+          .bind(other)
+          .first(),
+      ).toEqual({ count: 0 });
+    });
+
+    it('lets only one of two concurrent exchanges redeem a code', async () => {
+      const { code } = await mobileCode();
+      const before = await db
+        .prepare('SELECT COUNT(*) AS count FROM sessions')
+        .first<{ count: number }>();
+      const results = await Promise.all([
+        exchange({ code, verifier }),
+        exchange({ code, verifier }),
+      ]);
+      expect(results.map((result) => result.status).sort()).toEqual([200, 400]);
+      const after = await db
+        .prepare('SELECT COUNT(*) AS count FROM sessions')
+        .first<{ count: number }>();
+      expect(after!.count - before!.count).toBe(1);
+    });
+
+    it('exchanges a code and verifier, without an Origin, for a bearer session', async () => {
+      const { code } = await mobileCode();
+      const response = await exchange({ code, verifier });
+      expect(response.status).toBe(200);
+      const { token, viewer } = (await response.json()) as {
+        token: string;
+        viewer: Record<string, unknown>;
+      };
+      expect(token).toMatch(/^dws_[a-f0-9]{64}$/);
+      expect(viewer).toMatchObject({ username: 'new-github-handle', name: 'Custom name' });
+      const session = await db
+        .prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?')
+        .bind(createHash('sha256').update(token).digest('hex'))
+        .first<{ user_id: string; expires_at: string }>();
+      expect(session?.user_id).toBe(viewer['id']);
+      expect(Date.parse(session!.expires_at) - Date.now()).toBeGreaterThan(29 * 86400_000);
+
+      const auth = { Authorization: `Bearer ${token}` };
+      const bootstrap = await runtime.dispatchFetch(`${origin}/api/bootstrap`, { headers: auth });
+      expect(bootstrap.status).toBe(200);
+      expect(((await bootstrap.json()) as { viewer: unknown }).viewer).toEqual(viewer);
+      const feed = await runtime.dispatchFetch(`${origin}/api/feed?scope=following`, {
+        headers: auth,
+      });
+      expect(feed.status).toBe(200);
+
+      const reused = await exchange({ code, verifier });
+      expect(reused.status).toBe(400);
+      expect(await reused.json()).toEqual({ error: 'Sign-in expired. Please try again.' });
+    });
+
+    it('rejects a wrong verifier and burns the code', async () => {
+      const { code } = await mobileCode();
+      const wrong = await exchange({ code, verifier: `${verifier}x` });
+      expect(wrong.status).toBe(400);
+      expect(await wrong.json()).toEqual({ error: 'Sign-in expired. Please try again.' });
+      expect((await exchange({ code, verifier })).status).toBe(400);
+      expect((await exchange({ code, verifier: 'too-short' })).status).toBe(400);
+    });
+
+    it('rejects an expired code', async () => {
+      const code = 'a'.repeat(64);
+      await db
+        .prepare(
+          "INSERT INTO mobile_auth_codes (code_hash, challenge, provider, subject, expires_at) SELECT ?, ?, 'github', id, ? FROM users",
+        )
+        .bind(
+          createHash('sha256').update(code).digest('hex'),
+          challenge,
+          new Date(Date.now() - 1000).toISOString(),
+        )
+        .run();
+      expect((await exchange({ code, verifier })).status).toBe(400);
+      expect(
+        await db
+          .prepare('SELECT COUNT(*) AS count FROM mobile_auth_codes WHERE expires_at <= ?')
+          .bind(new Date().toISOString())
+          .first(),
+      ).toEqual({ count: 0 });
+    });
+
+    it('creates an AT Protocol session for an AT Protocol code', async () => {
+      const did = 'did:plc:mobilerunner';
+      await db
+        .prepare(
+          "INSERT INTO atproto_accounts (did, handle, name, avatar, bio, sports, updated_at) VALUES (?, 'mobile.example', 'Mobile Runner', '', '', '[]', ?)",
+        )
+        .bind(did, new Date().toISOString())
+        .run();
+      const code = 'b'.repeat(64);
+      await db
+        .prepare(
+          "INSERT INTO mobile_auth_codes (code_hash, challenge, provider, subject, expires_at) VALUES (?, ?, 'atproto', ?, ?)",
+        )
+        .bind(
+          createHash('sha256').update(code).digest('hex'),
+          challenge,
+          did,
+          new Date(Date.now() + 60_000).toISOString(),
+        )
+        .run();
+      const response = await exchange({ code, verifier });
+      expect(response.status).toBe(200);
+      const { token, viewer } = (await response.json()) as {
+        token: string;
+        viewer: Record<string, unknown>;
+      };
+      expect(viewer).toMatchObject({ id: did, username: 'mobile.example', provider: 'atproto' });
+      expect(
+        await db
+          .prepare('SELECT did FROM atproto_sessions WHERE token_hash = ?')
+          .bind(createHash('sha256').update(token).digest('hex'))
+          .first(),
+      ).toEqual({ did });
+    });
+
+    it('keeps the Origin check for other unauthenticated POSTs', async () => {
+      const logout = await runtime.dispatchFetch(`${origin}/api/logout`, { method: 'POST' });
+      expect(logout.status).toBe(403);
+      const unknown = await runtime.dispatchFetch(`${origin}/api/mobile/other`, {
+        method: 'POST',
+      });
+      expect(unknown.status).toBe(403);
+    });
+
+    it('rejects unknown bearer sessions and logs a bearer session out', async () => {
+      const unknown = await runtime.dispatchFetch(`${origin}/api/bootstrap`, {
+        headers: { Authorization: `Bearer dws_${'c'.repeat(64)}` },
+      });
+      expect(unknown.status).toBe(401);
+      expect(await unknown.json()).toEqual({ error: 'Sign in to continue.' });
+
+      const { code } = await mobileCode();
+      const { token } = (await (await exchange({ code, verifier })).json()) as { token: string };
+      const auth = { Authorization: `Bearer ${token}` };
+      const logout = await runtime.dispatchFetch(`${origin}/api/logout`, {
+        method: 'POST',
+        headers: auth,
+      });
+      expect(logout.status).toBe(204);
+      expect(
+        (await runtime.dispatchFetch(`${origin}/api/bootstrap`, { headers: auth })).status,
+      ).toBe(401);
+    });
+
+    it('leaves the browser callback unchanged when no challenge cookie is sent', async () => {
+      const { state, cookie } = await begin();
+      const response = await runtime.dispatchFetch(
+        `${origin}/auth/github/callback?code=ok&state=${state}`,
+        { headers: { Cookie: cookie }, redirect: 'manual' },
+      );
+      expect(response.headers.get('Location')).toBe(`${origin}/?welcome=1`);
+      const cookies = response.headers.getSetCookie();
+      expect(cookies).toHaveLength(2);
+      expect(cookies[0]).toMatch(
+        /^dwm_session=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure$/,
+      );
+      expect(cookies[1]).toBe(
+        'dwm_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure',
+      );
     });
   });
 });
