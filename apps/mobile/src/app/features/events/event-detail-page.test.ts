@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Session } from '../../core/session.ts';
 import { testProviders, type Handler } from '../../testing/fakes.ts';
 import { EventDetailPage } from './event-detail-page.ts';
-import { bodyOf, fakeBrowser, fakeDialogs, fakeNavigation, sportEvent, viewer } from './testing.ts';
+import { bodyOf, deferred, fakeBrowser, fakeDialogs, fakeNavigation, settle, sportEvent, viewer } from './testing.ts';
 
 function setup(token: string | null, handler: Handler, confirm = true) {
   const browser = fakeBrowser();
@@ -66,6 +66,32 @@ describe('EventDetailPage', () => {
       ['POST', { join: true }],
       ['POST', { join: false }],
     ]);
+  });
+
+  test('an older load does not replace the reload after a join', async () => {
+    let joined = false;
+    let gets = 0;
+    const held = deferred();
+    const { providers } = setup('dws_t', (url) => {
+      if (url.pathname === '/api/events') {
+        gets++;
+        return gets === 2 ? held.response : Response.json({ events: [sportEvent({ joined })] });
+      }
+      if (url.pathname === '/api/events/e1/join') {
+        joined = true;
+        return Response.json({ ok: true });
+      }
+      return undefined;
+    });
+    const { componentRef } = await render(EventDetailPage, { inputs: { id: 'e1' }, providers });
+    await waitFor(() => screen.getByText('Count me in'));
+    const stale = componentRef.instance.load();
+    await userEvent.setup().press(screen.getByText('Count me in'));
+    await waitFor(() => screen.getByText('You’re going · Leave'));
+    held.release(Response.json({ events: [sportEvent({ joined: false })] }));
+    await stale;
+    await settle();
+    expect(screen.getByText('You’re going · Leave')).toBeTruthy();
   });
 
   test('the host sees attendees, opens the conference link and cancels after confirming', async () => {

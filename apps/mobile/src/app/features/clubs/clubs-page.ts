@@ -117,6 +117,7 @@ const emptyClub = (): ClubFormModel => ({ name: '', description: '', sport: '' }
                     accessibilityRole="radio"
                     class="chip"
                     [class.chip-on]="model().sport === ''"
+                    [accessibilityState]="{ checked: model().sport === '' }"
                     (press)="setSport('')"
                   >
                     <text class="chip-label" [class.chip-label-on]="model().sport === ''">All sports</text>
@@ -126,6 +127,7 @@ const emptyClub = (): ClubFormModel => ({ name: '', description: '', sport: '' }
                       accessibilityRole="radio"
                       class="chip"
                       [class.chip-on]="model().sport === sport"
+                      [accessibilityState]="{ checked: model().sport === sport }"
                       (press)="setSport(sport)"
                     >
                       <text class="chip-label" [class.chip-label-on]="model().sport === sport">{{ sport }}</text>
@@ -212,6 +214,9 @@ export class ClubsPage {
     maxLength(p.description, 300, { message: 'Description must be at most 300 characters.' });
   });
 
+  /** Bumped by every load and membership change; a list response from an older one is dropped. */
+  private generation = 0;
+
   protected readonly bySlug = (club: Club) => club.slug;
   protected readonly meta = clubMeta;
 
@@ -224,12 +229,14 @@ export class ClubsPage {
   }
 
   async load(): Promise<void> {
+    const generation = ++this.generation;
     try {
       const { clubs } = await this.api.get<{ clubs: Club[] }>('/api/clubs');
+      if (generation !== this.generation) return;
       this.clubs.set(clubs);
       this.error.set('');
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (generation === this.generation) this.error.set(errorMessage(error));
     }
   }
 
@@ -298,6 +305,8 @@ export class ClubsPage {
       const { club: updated } = await this.api.post<{ club: Club }>(clubPath(club.slug, '/membership'), {
         join: !club.joined,
       });
+      // A list fetched before this change would put the old membership back.
+      this.generation++;
       this.clubs.update((clubs) => clubs?.map((item) => (item.slug === club.slug ? updated : item)) ?? null);
     } catch (error) {
       this.error.set(errorMessage(error));

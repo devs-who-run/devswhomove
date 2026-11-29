@@ -1,4 +1,4 @@
-import { render, screen, userEvent, waitFor } from '@ng-native/testing';
+import { fireEvent, render, screen, userEvent, waitFor } from '@ng-native/testing';
 import { describe, expect, test } from 'vitest';
 import { Session } from '../../core/session.ts';
 import { testProviders, type Handler } from '../../testing/fakes.ts';
@@ -21,6 +21,9 @@ describe('startsAt', () => {
     expect(startsAt('2099-05-07', '25:00')).toBeNull();
     expect(startsAt('tomorrow', '09:30')).toBeNull();
     expect(emptyEvent(new Date(2099, 0, 31, 15)).date).toBe('2099-02-01');
+    // The night before a spring-forward day (2027-03-14 in the US): 24 hours on would skip it.
+    expect(emptyEvent(new Date(2027, 2, 13, 23, 30)).date).toBe('2027-03-14');
+    expect(emptyEvent(new Date(2027, 10, 6, 23, 30)).date).toBe('2027-11-07');
   });
 });
 
@@ -46,6 +49,19 @@ describe('EventFormPage', () => {
     expect(screen.getByText('Add a meeting area.')).toBeTruthy();
     expect(screen.getByText('Spots must be a whole number from 2 to 200.')).toBeTruthy();
     expect(screen.getByText('Add a conference name for the conference URL.')).toBeTruthy();
+    expect(api.calls.filter((call) => call.url.pathname === '/api/events')).toEqual([]);
+  });
+
+  test('shows the description and conference-name length errors', async () => {
+    const { providers, api } = setup('dws_t', () => undefined);
+    await render(EventFormPage, { providers });
+    const user = userEvent.setup();
+    await waitFor(() => screen.getByText('Create event'));
+    await fireEvent.changeText(screen.getByLabelText('Description'), 'x'.repeat(1001));
+    await fireEvent.changeText(screen.getByLabelText('Conference name'), 'x'.repeat(101));
+    await user.press(screen.getByText('Create event'));
+    await waitFor(() => screen.getByText('The plan must be at most 1000 characters.'));
+    expect(screen.getByText('Conference name must be at most 100 characters.')).toBeTruthy();
     expect(api.calls.filter((call) => call.url.pathname === '/api/events')).toEqual([]);
   });
 
