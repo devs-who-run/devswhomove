@@ -209,6 +209,8 @@ export class ExplorePage {
       return true;
     }
     const permission = this.location.permission;
+    // `current()` may have just shown the dialog; read the answer rather than the state before it.
+    await permission.check().catch(() => undefined);
     this.locationNote.set(
       failed || permission.granted()
         ? 'We couldn’t find your location. Showing your approximate area instead.'
