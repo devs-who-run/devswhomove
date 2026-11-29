@@ -11,6 +11,7 @@ import { FeedPage } from './features/feed/feed-page.ts';
 import { ProfilePage } from './features/profile/profile-page.ts';
 import { SettingsPage } from './features/settings/settings-page.ts';
 import { SignInPage } from './shell/sign-in-page.ts';
+import { TabStack } from './shell/tab-stack.ts';
 import { TabsPage } from './shell/tabs-page.ts';
 
 /**
@@ -23,11 +24,11 @@ export const routes: Routes = [
     component: TabsPage,
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'feed' },
-      { path: 'feed', component: FeedPage },
-      { path: 'explore', component: ExplorePage },
-      { path: 'events', component: EventsPage },
-      { path: 'clubs', component: ClubsPage },
-      { path: 'me', component: ProfilePage },
+      { path: 'feed', component: TabStack, children: [{ path: '', component: FeedPage }] },
+      { path: 'explore', component: TabStack, children: [{ path: '', component: ExplorePage }] },
+      { path: 'events', component: TabStack, children: [{ path: '', component: EventsPage }] },
+      { path: 'clubs', component: TabStack, children: [{ path: '', component: ClubsPage }] },
+      { path: 'me', component: TabStack, children: [{ path: '', component: ProfilePage }] },
     ],
   },
   { path: 'sign-in', component: SignInPage },

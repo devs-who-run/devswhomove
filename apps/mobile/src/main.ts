@@ -31,10 +31,20 @@ const mountOptions = () => ({
         color: CHROME_COLORS[scheme].brand,
         titleColor: CHROME_COLORS[scheme].text,
       })),
-      withTabDefaults((scheme) => ({
-        tintColor: CHROME_COLORS[scheme].brand,
-        backgroundColor: CHROME_COLORS[scheme].surface,
-      })),
+      withTabDefaults((scheme) => {
+        const colors = CHROME_COLORS[scheme];
+        const item = (color: string) => ({ tabBarItemIconColor: color, tabBarItemTitleFontColor: color });
+        const appearance = {
+          tabBarBackgroundColor: colors.surface,
+          stacked: { normal: item(colors.muted), selected: item(colors.brand) },
+        };
+        return {
+          tintColor: colors.brand,
+          backgroundColor: colors.surface,
+          standardAppearance: appearance,
+          scrollEdgeAppearance: appearance,
+        };
+      }),
     ),
   ],
   // Colours, as the integers the platform wants.

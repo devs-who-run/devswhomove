@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { NativeTab, NativeTabsOutlet } from '@ng-native/router';
+import { NativeHeader, NativeTab, NativeTabsOutlet } from '@ng-native/router';
 import {
   heroCalendarDays,
   heroHome,
@@ -10,10 +10,11 @@ import {
 
 /** The app's five sections, as a native tab bar. Each tab keeps its own screen mounted. */
 @Component({
-  imports: [NativeTab, NativeTabsOutlet],
+  imports: [NativeHeader, NativeTab, NativeTabsOutlet],
   selector: 'app-tabs-page',
   host: { style: 'flex: 1' },
   template: `
+    <native-header [hidden]="true" />
     <native-tabs-outlet>
       <native-tab path="feed" title="Feed" [icon]="{ svg: icons.feed }" />
       <native-tab path="explore" title="Explore" [icon]="{ svg: icons.explore }" />
