@@ -241,6 +241,12 @@ async function identity(request: Request, env: Env): Promise<Identity | null> {
   const authorization = request.headers.get('Authorization');
   // Any Authorization header (even empty) bypasses the Origin check, so it must never fall back to the session cookie.
   if (authorization !== null) {
+    const mobile = /^Bearer (dws_[a-f0-9]{64})$/.exec(authorization);
+    if (mobile) {
+      const auth = await sessionIdentity(env, mobile[1]);
+      if (!auth) throw new HttpError(401, 'Sign in to continue.');
+      return auth;
+    }
     const match = /^Bearer (dwm_[a-f0-9]{64})$/.exec(authorization);
     if (!match) throw new HttpError(401, 'Invalid agent token.');
     const token = await env.DB.prepare(
@@ -279,6 +285,11 @@ async function identity(request: Request, env: Env): Promise<Identity | null> {
   }
   const session = cookie(request, 'dwm_session');
   if (!session) return null;
+  return sessionIdentity(env, session);
+}
+
+/** Resolve a browser cookie session or a mobile `dws_` bearer session to a full-access identity. */
+async function sessionIdentity(env: Env, session: string): Promise<Identity | null> {
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.name, u.avatar, u.bio, u.location, u.sports, u.visibility
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`,
@@ -2189,6 +2200,7 @@ async function githubAuth(request: Request, env: Env, url: URL): Promise<Respons
   }
   const callback = `${new URL(env.APP_URL).origin}/auth/github/callback`;
   if (url.pathname === '/auth/github') {
+    const challenge = mobileChallenge(url);
     const state = secret();
     const authorize = new URL('https://github.com/login/oauth/authorize');
     authorize.search = new URLSearchParams({
@@ -2196,14 +2208,48 @@ async function githubAuth(request: Request, env: Env, url: URL): Promise<Respons
       redirect_uri: callback,
       state,
     }).toString();
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: authorize.toString(),
-        'Set-Cookie': setCookie(env, 'dwm_oauth_state', state, 600),
-      },
+    const headers = new Headers({
+      Location: authorize.toString(),
+      'Set-Cookie': setCookie(env, 'dwm_oauth_state', state, 600),
     });
+    // A browser sign-in must not inherit a challenge left behind by an abandoned mobile sign-in.
+    if (challenge || cookie(request, MOBILE_CHALLENGE_COOKIE) !== undefined)
+      headers.append(
+        'Set-Cookie',
+        setCookie(env, MOBILE_CHALLENGE_COOKIE, challenge ?? '', challenge ? 600 : 0),
+      );
+    return new Response(null, { status: 302, headers });
   }
+  const challenge = cookie(request, MOBILE_CHALLENGE_COOKIE);
+  if (challenge !== undefined) {
+    return mobileCallback(env, 'dwm_oauth_state', challenge, async () => ({
+      provider: 'github',
+      subject: await githubAccount(request, env, url, callback),
+    }));
+  }
+  const accountId = await githubAccount(request, env, url, callback);
+  const session = secret();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(new Date().toISOString()),
+    env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(
+      await hash(session),
+      accountId,
+      new Date(Date.now() + 30 * 86400_000).toISOString(),
+    ),
+  ]);
+  const headers = new Headers({ Location: `${new URL(env.APP_URL).origin}/?welcome=1` });
+  headers.append('Set-Cookie', setCookie(env, 'dwm_session', session, 30 * 86400));
+  headers.append('Set-Cookie', setCookie(env, 'dwm_oauth_state', '', 0));
+  return new Response(null, { status: 302, headers });
+}
+
+/** Validate a GitHub OAuth callback, upsert the account, and return its users.id. */
+async function githubAccount(
+  request: Request,
+  env: Env,
+  url: URL,
+  callback: string,
+): Promise<string> {
   const state = url.searchParams.get('state');
   if (!state || state !== cookie(request, 'dwm_oauth_state'))
     throw new HttpError(400, 'Sign-in state expired or invalid. Please try again.');
@@ -2257,19 +2303,7 @@ async function githubAuth(request: Request, env: Env, url: URL): Promise<Respons
     .bind(user.id)
     .first<{ id: string }>();
   if (!account) throw new HttpError(500, 'Could not create your account.');
-  const session = secret();
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(new Date().toISOString()),
-    env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(
-      await hash(session),
-      account.id,
-      new Date(Date.now() + 30 * 86400_000).toISOString(),
-    ),
-  ]);
-  const headers = new Headers({ Location: `${new URL(env.APP_URL).origin}/?welcome=1` });
-  headers.append('Set-Cookie', setCookie(env, 'dwm_session', session, 30 * 86400));
-  headers.append('Set-Cookie', setCookie(env, 'dwm_oauth_state', '', 0));
-  return new Response(null, { status: 302, headers });
+  return account.id;
 }
 
 /** Start AT Protocol OAuth or validate its callback and create a browser session. */
@@ -2284,17 +2318,52 @@ async function atprotoAuth(request: Request, env: Env, url: URL): Promise<Respon
     const handle = url.searchParams.get('handle')?.trim();
     if (!handle || handle.length > 253)
       throw new HttpError(400, 'Enter a valid AT Protocol handle or DID.');
+    const challenge = mobileChallenge(url);
     const state = secret();
     const authorize = await client.authorize(handle, { state, scope: ATPROTO_OAUTH_SCOPE });
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: authorize.toString(),
-        'Set-Cookie': setCookie(env, 'dwm_atproto_state', state, 600),
-      },
+    const headers = new Headers({
+      Location: authorize.toString(),
+      'Set-Cookie': setCookie(env, 'dwm_atproto_state', state, 600),
     });
+    // A browser sign-in must not inherit a challenge left behind by an abandoned mobile sign-in.
+    if (challenge || cookie(request, MOBILE_CHALLENGE_COOKIE) !== undefined)
+      headers.append(
+        'Set-Cookie',
+        setCookie(env, MOBILE_CHALLENGE_COOKIE, challenge ?? '', challenge ? 600 : 0),
+      );
+    return new Response(null, { status: 302, headers });
   }
 
+  const challenge = cookie(request, MOBILE_CHALLENGE_COOKIE);
+  if (challenge !== undefined) {
+    return mobileCallback(env, 'dwm_atproto_state', challenge, async () => ({
+      provider: 'atproto',
+      subject: await atprotoAccount(request, client, env, url),
+    }));
+  }
+  const did = await atprotoAccount(request, client, env, url);
+  const session = secret();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM atproto_sessions WHERE expires_at <= ?').bind(
+      new Date().toISOString(),
+    ),
+    env.DB.prepare(
+      'INSERT INTO atproto_sessions (token_hash, did, expires_at) VALUES (?, ?, ?)',
+    ).bind(await hash(session), did, new Date(Date.now() + 30 * 86400_000).toISOString()),
+  ]);
+  const headers = new Headers({ Location: `${new URL(env.APP_URL).origin}/?welcome=1` });
+  headers.append('Set-Cookie', setCookie(env, 'dwm_session', session, 30 * 86400));
+  headers.append('Set-Cookie', setCookie(env, 'dwm_atproto_state', '', 0));
+  return new Response(null, { status: 302, headers });
+}
+
+/** Validate an AT Protocol OAuth callback, refresh the account projection, and return its DID. */
+async function atprotoAccount(
+  request: Request,
+  client: Awaited<ReturnType<typeof oauthClient>>,
+  env: Env,
+  url: URL,
+): Promise<string> {
   const result = await client.callback(url.searchParams);
   const stateCookie = cookie(request, 'dwm_atproto_state');
   if (!stateCookie || result.state !== stateCookie) {
@@ -2339,24 +2408,151 @@ async function atprotoAuth(request: Request, env: Env, url: URL): Promise<Respon
       '1970-01-01T00:00:00.000Z',
     )
     .run();
+  return result.session.did;
+}
 
-  const session = secret();
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM atproto_sessions WHERE expires_at <= ?').bind(
-      new Date().toISOString(),
-    ),
-    env.DB.prepare(
-      'INSERT INTO atproto_sessions (token_hash, did, expires_at) VALUES (?, ?, ?)',
-    ).bind(
-      await hash(session),
-      result.session.did,
-      new Date(Date.now() + 30 * 86400_000).toISOString(),
-    ),
-  ]);
-  const headers = new Headers({ Location: `${new URL(env.APP_URL).origin}/?welcome=1` });
-  headers.append('Set-Cookie', setCookie(env, 'dwm_session', session, 30 * 86400));
-  headers.append('Set-Cookie', setCookie(env, 'dwm_atproto_state', '', 0));
+const MOBILE_CHALLENGE_COOKIE = 'dwm_mobile_challenge';
+const MOBILE_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+const MOBILE_VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
+const MOBILE_REDIRECT = 'devswhomove://auth';
+const MOBILE_SIGN_IN_EXPIRED = 'Sign-in expired. Please try again.';
+
+/** Read an optional mobile PKCE challenge from a sign-in start URL, rejecting malformed values. */
+function mobileChallenge(url: URL): string | undefined {
+  const challenge = url.searchParams.get('mobile_challenge');
+  if (challenge === null) return undefined;
+  if (!MOBILE_CHALLENGE.test(challenge))
+    throw new HttpError(400, 'mobile_challenge must be a base64url SHA-256 digest.');
+  return challenge;
+}
+
+/**
+ * Finish a mobile sign-in: instead of a browser session, issue a five-minute one-time code bound to
+ * the app's PKCE challenge and hand it to the app's URL scheme. Failures also go back to the app.
+ */
+async function mobileCallback(
+  env: Env,
+  stateCookie: string,
+  challenge: string,
+  resolve: () => Promise<{ provider: Identity['provider']; subject: string }>,
+): Promise<Response> {
+  let location: string;
+  try {
+    if (!MOBILE_CHALLENGE.test(challenge)) throw new HttpError(400, MOBILE_SIGN_IN_EXPIRED);
+    const { provider, subject } = await resolve();
+    const code = secret();
+    const now = new Date();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM mobile_auth_codes WHERE expires_at <= ?').bind(now.toISOString()),
+      env.DB.prepare(
+        'INSERT INTO mobile_auth_codes (code_hash, challenge, provider, subject, expires_at) VALUES (?, ?, ?, ?, ?)',
+      ).bind(
+        await hash(code),
+        challenge,
+        provider,
+        subject,
+        new Date(now.getTime() + 5 * 60_000).toISOString(),
+      ),
+    ]);
+    location = `${MOBILE_REDIRECT}?code=${code}`;
+  } catch (error) {
+    if (!(error instanceof HttpError))
+      console.error(
+        'Mobile sign-in failed',
+        error instanceof Error ? error.message : 'Unknown error',
+      );
+    const message =
+      error instanceof HttpError
+        ? error.message
+        : 'Sign-in could not be completed. Please try again.';
+    location = `${MOBILE_REDIRECT}?error=${encodeURIComponent(message)}`;
+  }
+  const headers = new Headers({ Location: location });
+  headers.append('Set-Cookie', setCookie(env, stateCookie, '', 0));
+  headers.append('Set-Cookie', setCookie(env, MOBILE_CHALLENGE_COOKIE, '', 0));
   return new Response(null, { status: 302, headers });
+}
+
+/** Compare two strings without short-circuiting on the first differing character. */
+function constantTimeEqual(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++)
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+/** base64url-encode the SHA-256 digest of a PKCE verifier without padding (RFC 7636 S256). */
+async function pkceChallenge(verifier: string): Promise<string> {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)),
+  );
+  return btoa(String.fromCharCode(...digest))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+/** Exchange a one-time mobile sign-in code and its PKCE verifier for a 30-day bearer session. */
+async function mobileSession(request: Request, env: Env): Promise<Response> {
+  const data = await body(request);
+  const code = data['code'];
+  const verifier = data['verifier'];
+  if (
+    typeof code !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(code) ||
+    typeof verifier !== 'string' ||
+    !MOBILE_VERIFIER.test(verifier)
+  )
+    throw new HttpError(400, MOBILE_SIGN_IN_EXPIRED);
+  const now = new Date().toISOString();
+  // Deleting with RETURNING makes each code single use, even when two exchanges race.
+  const stored = await env.DB.prepare(
+    'DELETE FROM mobile_auth_codes WHERE code_hash = ? RETURNING challenge, provider, subject, expires_at',
+  )
+    .bind(await hash(code))
+    .first<{
+      challenge: string;
+      provider: Identity['provider'];
+      subject: string;
+      expires_at: string;
+    }>();
+  await env.DB.prepare('DELETE FROM mobile_auth_codes WHERE expires_at <= ?').bind(now).run();
+  if (
+    !stored ||
+    stored.expires_at <= now ||
+    !constantTimeEqual(await pkceChallenge(verifier), stored.challenge)
+  )
+    throw new HttpError(400, MOBILE_SIGN_IN_EXPIRED);
+
+  const github = stored.provider === 'github';
+  const row = await env.DB.prepare(
+    github
+      ? 'SELECT id, username, name, avatar, bio, location, sports, visibility FROM users WHERE id = ?'
+      : `SELECT did AS id, handle AS username, name, avatar, bio, '' AS location,
+          sports, 'public' AS visibility FROM atproto_accounts WHERE did = ?`,
+  )
+    .bind(stored.subject)
+    .first<UserRow>();
+  if (!row) throw new HttpError(400, MOBILE_SIGN_IN_EXPIRED);
+  const viewer: Profile = github ? profile(row) : { ...profile(row), provider: 'atproto' };
+  const token = `dws_${secret()}`;
+  const expires = new Date(Date.now() + 30 * 86400_000).toISOString();
+  await env.DB.batch(
+    github
+      ? [
+          env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
+          env.DB.prepare(
+            'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+          ).bind(await hash(token), stored.subject, expires),
+        ]
+      : [
+          env.DB.prepare('DELETE FROM atproto_sessions WHERE expires_at <= ?').bind(now),
+          env.DB.prepare(
+            'INSERT INTO atproto_sessions (token_hash, did, expires_at) VALUES (?, ?, ?)',
+          ).bind(await hash(token), stored.subject, expires),
+        ],
+  );
+  return json({ token, viewer });
 }
 
 const IMPORT_ACCOUNT_MESSAGE =
@@ -2632,6 +2828,10 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
 
   await enforceRateLimit(request, env.DB);
 
+  // Native apps send no Origin; the one-time code and its PKCE verifier are the proof instead.
+  if (url.pathname === '/api/mobile/session' && method === 'POST')
+    return mobileSession(request, env);
+
   if (!['GET', 'HEAD'].includes(method) && !request.headers.has('Authorization')) {
     if (request.headers.get('Origin') !== new URL(env.APP_URL).origin) {
       throw new HttpError(403, 'Request origin is not allowed.');
@@ -2756,7 +2956,11 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     }
     if (url.pathname === '/api/logout' && method === 'POST') {
       const identity = requireIdentity(auth, undefined, true);
-      const session = cookie(request, 'dwm_session');
+      const authorization = request.headers.get('Authorization');
+      const session =
+        authorization === null
+          ? cookie(request, 'dwm_session')
+          : /^Bearer (dws_[a-f0-9]{64})$/.exec(authorization)?.[1];
       if (session && identity.provider === 'atproto') {
         const client = await oauthClient(env);
         await client.revoke(identity.user.id);
