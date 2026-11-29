@@ -9,7 +9,8 @@ import { base64ToBase64Url, base64Url } from './pkce.ts';
 export type SignInProvider = 'github' | 'atproto';
 
 /** What a sign-in attempt came to. `cancelled` is the person closing the browser. */
-export type SignInResult = { status: 'signed-in' } | { status: 'cancelled' } | { status: 'error'; message: string };
+export type SignInResult =
+  { status: 'signed-in' } | { status: 'cancelled' } | { status: 'error'; message: string };
 
 /**
  * Who is signed in, and the bearer session that proves it.
@@ -45,7 +46,12 @@ export class Session {
     if (provider === 'atproto') start.searchParams.set('handle', handle?.trim() ?? '');
     start.searchParams.set('mobile_challenge', challenge);
 
-    const returned = await this.browser.signIn(start.toString(), SIGN_IN_REDIRECT);
+    let returned: string | null;
+    try {
+      returned = await this.browser.signIn(start.toString(), SIGN_IN_REDIRECT);
+    } catch {
+      return { status: 'error', message: 'Could not open sign-in. Please try again.' };
+    }
     if (!returned) return { status: 'cancelled' };
     const params = new URL(returned).searchParams;
     const error = params.get('error');
@@ -78,8 +84,12 @@ export class Session {
       const response = await this.fetcher(`${this.apiUrl}/api/bootstrap`, {
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       });
+      // A sign-in can replace the token while this is in flight; answer only for the same one.
+      if (this.token() !== token) return;
       if (response.status === 401) return this.clear();
-      if (response.ok) this.viewer.set(((await response.json()) as Bootstrap).viewer);
+      if (!response.ok) return;
+      const { viewer } = (await response.json()) as Bootstrap;
+      if (this.token() === token) this.viewer.set(viewer);
     } catch {
       // Offline: keep the token, try again next time.
     }

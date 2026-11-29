@@ -52,7 +52,9 @@ export class Api {
     } catch {
       throw new ApiError('Could not reach DevsWhoMove. Check your connection.', 0);
     }
-    if (response.status === 401 && token) this.session.clear();
+    // Only the session that sent this request may be cleared: a slow 401 for an old token must
+    // not sign out the account that has signed in since.
+    if (response.status === 401 && token && this.session.token() === token) this.session.clear();
     if (response.status === 204) return undefined as T;
     const result = (await response.json().catch(() => ({}))) as T & { error?: string };
     if (!response.ok)

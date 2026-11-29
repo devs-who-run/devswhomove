@@ -328,16 +328,26 @@ describe('GitHub OAuth protocol with mocked GitHub responses', () => {
     const verifier = 'mobile-verifier_0123456789abcdefghijklmnopqrstuvwxyz.~';
     const challenge = createHash('sha256').update(verifier).digest('base64url');
 
-    async function mobileCode(): Promise<{ response: globalThis.Response; code: string }> {
-      const start = await runtime.dispatchFetch(
-        `${origin}/auth/github?mobile_challenge=${challenge}`,
-        { redirect: 'manual' },
-      );
+    /** The value a response sets for a cookie, as the browser would send it back. */
+    function setValue(response: { headers: Headers }, name: string): string {
+      const header = response.headers.getSetCookie().find((value) => value.startsWith(`${name}=`));
+      return header ? header.slice(name.length + 1).split(';')[0]! : '';
+    }
+
+    async function mobileStart(value = challenge) {
+      const start = await runtime.dispatchFetch(`${origin}/auth/github?mobile_challenge=${value}`, {
+        redirect: 'manual',
+      });
       const state = new URL(start.headers.get('Location')!).searchParams.get('state')!;
+      return { start, state, mobileCookie: setValue(start, 'dwm_mobile_challenge') };
+    }
+
+    async function mobileCode(): Promise<{ response: globalThis.Response; code: string }> {
+      const { state, mobileCookie } = await mobileStart();
       const response = await runtime.dispatchFetch(
         `${origin}/auth/github/callback?code=ok&state=${state}`,
         {
-          headers: { Cookie: `dwm_oauth_state=${state}; dwm_mobile_challenge=${challenge}` },
+          headers: { Cookie: `dwm_oauth_state=${state}; dwm_mobile_challenge=${mobileCookie}` },
           redirect: 'manual',
         },
       );
@@ -358,14 +368,12 @@ describe('GitHub OAuth protocol with mocked GitHub responses', () => {
 
     it('sets a challenge cookie on start and rejects malformed challenges', async () => {
       expect(challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      const start = await runtime.dispatchFetch(
-        `${origin}/auth/github?mobile_challenge=${challenge}`,
-        { redirect: 'manual' },
-      );
+      const { start, state } = await mobileStart();
       expect(start.status).toBe(302);
       const cookies = start.headers.getSetCookie();
+      // Bound to the OAuth state of this sign-in, so another start cannot swap it.
       expect(cookies).toContain(
-        `dwm_mobile_challenge=${challenge}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600; Secure`,
+        `dwm_mobile_challenge=${state}.${challenge}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600; Secure`,
       );
       expect(cookies.some((value) => value.startsWith('dwm_oauth_state='))).toBe(true);
       for (const bad of ['short', `${challenge}=`, `${challenge.slice(0, 42)}+`]) {
@@ -416,7 +424,7 @@ describe('GitHub OAuth protocol with mocked GitHub responses', () => {
       const response = await runtime.dispatchFetch(
         `${origin}/auth/github/callback?code=ok&state=wrong`,
         {
-          headers: { Cookie: `dwm_oauth_state=other; dwm_mobile_challenge=${challenge}` },
+          headers: { Cookie: `dwm_oauth_state=other; dwm_mobile_challenge=other.${challenge}` },
           redirect: 'manual',
         },
       );
@@ -429,6 +437,54 @@ describe('GitHub OAuth protocol with mocked GitHub responses', () => {
         'Max-Age=0',
       );
       expect(cookies.some((value) => value.startsWith('dwm_session='))).toBe(false);
+    });
+
+    it('does not redeem a challenge set by a later sign-in start in the same browser', async () => {
+      const { state, mobileCookie } = await mobileStart();
+      expect(mobileCookie).toBe(`${state}.${challenge}`);
+      // Another tab starts a mobile sign-in (any provider) with its own challenge: the shared
+      // cookie now holds that start's state and challenge.
+      const other = createHash('sha256')
+        .update('attacker-verifier-0123456789abcdefghijklmnop')
+        .digest('base64url');
+      const response = await runtime.dispatchFetch(
+        `${origin}/auth/github/callback?code=ok&state=${state}`,
+        {
+          headers: {
+            Cookie: `dwm_oauth_state=${state}; dwm_mobile_challenge=someone-else.${other}`,
+          },
+          redirect: 'manual',
+        },
+      );
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe(
+        `devswhomove://auth?error=${encodeURIComponent('Sign-in expired. Please try again.')}`,
+      );
+      expect(
+        response.headers.getSetCookie().some((value) => value.startsWith('dwm_session=')),
+      ).toBe(false);
+      expect(
+        await db
+          .prepare('SELECT COUNT(*) AS count FROM mobile_auth_codes WHERE challenge = ?')
+          .bind(other)
+          .first(),
+      ).toEqual({ count: 0 });
+    });
+
+    it('lets only one of two concurrent exchanges redeem a code', async () => {
+      const { code } = await mobileCode();
+      const before = await db
+        .prepare('SELECT COUNT(*) AS count FROM sessions')
+        .first<{ count: number }>();
+      const results = await Promise.all([
+        exchange({ code, verifier }),
+        exchange({ code, verifier }),
+      ]);
+      expect(results.map((result) => result.status).sort()).toEqual([200, 400]);
+      const after = await db
+        .prepare('SELECT COUNT(*) AS count FROM sessions')
+        .first<{ count: number }>();
+      expect(after!.count - before!.count).toBe(1);
     });
 
     it('exchanges a code and verifier, without an Origin, for a bearer session', async () => {

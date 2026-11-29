@@ -4,7 +4,9 @@ import { expect, test } from 'vitest';
 import { CHROME_COLORS } from './chrome-colors.ts';
 
 const css = readFileSync(
-  fileURLToPath(new URL('../../../../../libs/shared/design-tokens/src/tokens.css', import.meta.url)),
+  fileURLToPath(
+    new URL('../../../../../libs/shared/design-tokens/src/tokens.css', import.meta.url),
+  ),
   'utf8',
 );
 const [light, dark] = css.split(/html:root\[data-theme='dark'\],\s*\.dark\s*\{/);

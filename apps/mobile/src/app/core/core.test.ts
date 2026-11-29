@@ -97,6 +97,40 @@ describe('Session', () => {
     expect(session.token()).toBeNull();
   });
 
+  test('a browser that fails to open is an error, not an unhandled rejection', async () => {
+    const browser: NativeBrowser = {
+      openBrowserAsync: async () => ({ type: 'opened' }),
+      openAuthSessionAsync: async () => {
+        throw new Error('no session');
+      },
+    };
+    const { session } = setup({ browser });
+    expect(await session.signIn('github')).toEqual({
+      status: 'error',
+      message: 'Could not open sign-in. Please try again.',
+    });
+  });
+
+  test('a slow refresh for an old token neither signs out nor sets the old viewer', async () => {
+    let answer!: (response: Response) => void;
+    const { session } = setup({
+      token: 'dws_old',
+      handler: (url) =>
+        url.pathname === '/api/bootstrap'
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : undefined,
+    });
+    await settle();
+    const refreshing = session.refresh();
+    await settle();
+    session.token.set('dws_new');
+    session.viewer.set({ ...viewer, id: 'u2' });
+    answer(Response.json({ error: 'Sign in to continue.' }, { status: 401 }));
+    await refreshing;
+    expect(session.token()).toBe('dws_new');
+    expect(session.viewer()?.id).toBe('u2');
+  });
+
   test('a closed browser is a cancel', async () => {
     const browser: NativeBrowser = {
       openBrowserAsync: async () => ({ type: 'opened' }),
@@ -127,7 +161,10 @@ describe('Session', () => {
   });
 
   test('sign out forgets the token and tells the Worker', async () => {
-    const { session, fake } = setup({ token: 'dws_saved', handler: () => new Response(null, { status: 204 }) });
+    const { session, fake } = setup({
+      token: 'dws_saved',
+      handler: () => new Response(null, { status: 204 }),
+    });
     await settle();
     await session.signOut();
     expect(session.token()).toBeNull();
@@ -136,10 +173,29 @@ describe('Session', () => {
 });
 
 describe('Api', () => {
+  test('a 401 for a replaced session does not sign out the new one', async () => {
+    let answer!: (response: Response) => void;
+    const { api, session } = setup({
+      token: 'dws_old',
+      handler: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    await settle();
+    const request = api.get('/api/feed').catch(() => undefined);
+    await settle();
+    session.token.set('dws_new');
+    answer(Response.json({ error: 'Sign in to continue.' }, { status: 401 }));
+    await request;
+    expect(session.token()).toBe('dws_new');
+  });
+
   test('sends the bearer token, query and body', async () => {
     const { api, fake } = setup({ token: 'dws_saved', handler: () => Response.json({ ok: true }) });
     await settle();
-    await api.request('/api/things', { method: 'POST', body: { a: 1 }, query: { q: 'x', skip: null } });
+    await api.request('/api/things', {
+      method: 'POST',
+      body: { a: 1 },
+      query: { q: 'x', skip: null },
+    });
     const call = fake.calls[0]!;
     expect(call.url.toString()).toBe(`${TEST_API}/api/things?q=x`);
     expect((call.init.headers as Record<string, string>)['Authorization']).toBe('Bearer dws_saved');

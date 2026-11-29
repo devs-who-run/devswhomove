@@ -3,21 +3,18 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/mobile",
   "projectType": "application",
-  "tags": [
-    "type:app",
-    "scope:mobile"
-  ],
+  "tags": ["type:app", "scope:mobile"],
   "targets": {
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "default",
+        "{workspaceRoot}/libs/shared/design-tokens/fonts/*.ttf",
+        "{workspaceRoot}/libs/shared/design-tokens/src/tokens.css",
         "^production"
       ],
-      "outputs": [
-        "{projectRoot}/.angular-native"
-      ],
+      "outputs": ["{projectRoot}/.angular-native"],
       "options": {
         "cwd": "apps/mobile",
         "command": "node metro.config.js && ngc -p tsconfig.json --noEmit"
@@ -28,6 +25,8 @@
       "cache": true,
       "inputs": [
         "default",
+        "{workspaceRoot}/libs/shared/design-tokens/fonts/*.ttf",
+        "{workspaceRoot}/libs/shared/design-tokens/src/tokens.css",
         "^production"
       ],
       "options": {
@@ -40,18 +39,16 @@
       "cache": true,
       "inputs": [
         "production",
+        "{workspaceRoot}/libs/shared/design-tokens/fonts/*.ttf",
+        "{workspaceRoot}/libs/shared/design-tokens/src/tokens.css",
         "^production"
       ],
-      "outputs": [
-        "{workspaceRoot}/dist/apps/mobile"
-      ],
+      "outputs": ["{workspaceRoot}/dist/apps/mobile"],
       "options": {
         "cwd": "apps/mobile",
         "command": "expo export --platform android --output-dir ../../dist/apps/mobile"
       },
-      "syncGenerators": [
-        "@ng-native/nx:sync-native-modules"
-      ]
+      "syncGenerators": ["@ng-native/nx:sync-native-modules"]
     },
     "start": {
       "executor": "nx:run-commands",
@@ -60,9 +57,7 @@
         "cwd": "apps/mobile",
         "command": "expo start"
       },
-      "syncGenerators": [
-        "@ng-native/nx:sync-native-modules"
-      ]
+      "syncGenerators": ["@ng-native/nx:sync-native-modules"]
     },
     "serve": {
       "executor": "nx:run-commands",
@@ -73,14 +68,10 @@
       }
     },
     "export": {
-      "syncGenerators": [
-        "@ng-native/nx:sync-native-modules"
-      ]
+      "syncGenerators": ["@ng-native/nx:sync-native-modules"]
     },
     "prebuild": {
-      "syncGenerators": [
-        "@ng-native/nx:sync-native-modules"
-      ]
+      "syncGenerators": ["@ng-native/nx:sync-native-modules"]
     },
     "generate-assets": {
       "executor": "nx:run-commands",
@@ -88,9 +79,7 @@
         "{workspaceRoot}/apps/web/public/brand/icon.svg",
         "{projectRoot}/scripts/generate-assets.mjs"
       ],
-      "outputs": [
-        "{projectRoot}/assets"
-      ],
+      "outputs": ["{projectRoot}/assets"],
       "options": {
         "command": "node apps/mobile/scripts/generate-assets.mjs"
       }

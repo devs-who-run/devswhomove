@@ -2214,13 +2214,10 @@ async function githubAuth(request: Request, env: Env, url: URL): Promise<Respons
     });
     // A browser sign-in must not inherit a challenge left behind by an abandoned mobile sign-in.
     if (challenge || cookie(request, MOBILE_CHALLENGE_COOKIE) !== undefined)
-      headers.append(
-        'Set-Cookie',
-        setCookie(env, MOBILE_CHALLENGE_COOKIE, challenge ?? '', challenge ? 600 : 0),
-      );
+      headers.append('Set-Cookie', mobileChallengeCookie(env, state, challenge));
     return new Response(null, { status: 302, headers });
   }
-  const challenge = cookie(request, MOBILE_CHALLENGE_COOKIE);
+  const challenge = mobileChallengeFor(request, 'dwm_oauth_state');
   if (challenge !== undefined) {
     return mobileCallback(env, 'dwm_oauth_state', challenge, async () => ({
       provider: 'github',
@@ -2327,14 +2324,11 @@ async function atprotoAuth(request: Request, env: Env, url: URL): Promise<Respon
     });
     // A browser sign-in must not inherit a challenge left behind by an abandoned mobile sign-in.
     if (challenge || cookie(request, MOBILE_CHALLENGE_COOKIE) !== undefined)
-      headers.append(
-        'Set-Cookie',
-        setCookie(env, MOBILE_CHALLENGE_COOKIE, challenge ?? '', challenge ? 600 : 0),
-      );
+      headers.append('Set-Cookie', mobileChallengeCookie(env, state, challenge));
     return new Response(null, { status: 302, headers });
   }
 
-  const challenge = cookie(request, MOBILE_CHALLENGE_COOKIE);
+  const challenge = mobileChallengeFor(request, 'dwm_atproto_state');
   if (challenge !== undefined) {
     return mobileCallback(env, 'dwm_atproto_state', challenge, async () => ({
       provider: 'atproto',
@@ -2424,6 +2418,32 @@ function mobileChallenge(url: URL): string | undefined {
   if (!MOBILE_CHALLENGE.test(challenge))
     throw new HttpError(400, 'mobile_challenge must be a base64url SHA-256 digest.');
   return challenge;
+}
+
+/**
+ * The challenge cookie, bound to the OAuth state of the sign-in that set it, or an expired cookie
+ * that clears a stale one. Binding matters because every sign-in start shares the cookie jar: a
+ * second start (another tab, another provider) must not swap its challenge into the first one's
+ * callback.
+ */
+function mobileChallengeCookie(env: Env, state: string, challenge: string | undefined): string {
+  return challenge
+    ? setCookie(env, MOBILE_CHALLENGE_COOKIE, `${state}.${challenge}`, 600)
+    : setCookie(env, MOBILE_CHALLENGE_COOKIE, '', 0);
+}
+
+/**
+ * The challenge a callback may redeem: only one stored with the same state the callback is about
+ * to validate. Undefined when no mobile sign-in is pending; an empty string (which the callback
+ * rejects as expired) when one is pending but belongs to a different sign-in.
+ */
+function mobileChallengeFor(request: Request, stateCookie: string): string | undefined {
+  const stored = cookie(request, MOBILE_CHALLENGE_COOKIE);
+  if (stored === undefined) return undefined;
+  const separator = stored.indexOf('.');
+  const state = cookie(request, stateCookie);
+  if (separator < 0 || !state || !constantTimeEqual(stored.slice(0, separator), state)) return '';
+  return stored.slice(separator + 1);
 }
 
 /**
