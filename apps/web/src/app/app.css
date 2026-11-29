@@ -89,6 +89,10 @@ main {
   width: 24px;
   height: 24px;
 }
+.footer-link {
+  color: inherit;
+  text-underline-offset: 2px;
+}
 
 .profile-tabs {
   display: flex;
@@ -245,7 +249,7 @@ select {
   .preview-strip > span:first-child {
     font-size: 12px;
   }
-  .page-footer > span:last-child {
+  .page-footer > .footer-pace {
     display: none;
   }
 }
