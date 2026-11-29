@@ -154,4 +154,27 @@ describe('ActivityCard', () => {
     await waitFor(() => expect(screen.getByText('Sign in to give kudos.')).toBeTruthy());
     expect(out.api.calls).toHaveLength(0);
   });
+
+  test('a kudos result that comes back after the card shows another activity is dropped', async () => {
+    let answer!: (response: Response) => void;
+    const { providers, api } = setup({
+      token: 'dws_t',
+      handler: routes({
+        'POST /api/activities/a1/kudos': () => new Promise<Response>((resolve) => (answer = resolve)),
+      }),
+    });
+    const result = await render(ActivityCard, { providers, inputs: { activity: activity() } });
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Give kudos' }));
+    await waitFor(() => expect(api.calls).toHaveLength(1));
+    // The list recycles this card for another activity while the request is out.
+    result.componentRef.setInput('activity', activity({ id: 'a2', title: 'Evening ride', kudos: 7 }));
+    await result.detectChanges();
+    expect(screen.getByText('7 kudos')).toBeTruthy();
+    answer(Response.json({ kudos: 3, kudoed: true }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await result.detectChanges();
+    expect(screen.getByText('7 kudos')).toBeTruthy();
+    const give = screen.getByRole('button', { name: 'Give kudos' });
+    expect(give.props['accessibilityState']).toMatchObject({ selected: false, disabled: false });
+  });
 });

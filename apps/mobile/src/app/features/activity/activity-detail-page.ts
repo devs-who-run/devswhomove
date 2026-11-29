@@ -10,7 +10,7 @@ import {
   View,
 } from '@ng-native/components';
 import { Dialogs } from '@ng-native/device';
-import { NativeHeader, NativeNavigation } from '@ng-native/router';
+import { NativeHeader, NativeNavigation, injectPageFocused } from '@ng-native/router';
 import type { Activity, ActivityComment } from '@devs-who-move/shared-models';
 import { Api, errorMessage } from '../../core/api.ts';
 import { formatDistance, formatDuration } from '../../core/format.ts';
@@ -177,6 +177,16 @@ const IMPORT_LABELS: Record<string, string> = {
                 } @empty {
                   <text class="muted">No comments yet. Say something encouraging.</text>
                 }
+              } @else if (commentsError()) {
+                <text class="error" accessibilityRole="alert">{{ commentsError() }}</text>
+                <pressable
+                  accessibilityRole="button"
+                  class="button secondary"
+                  accessibilityLabel="Load comments again"
+                  (press)="retryComments()"
+                >
+                  <text class="label">Try again</text>
+                </pressable>
               } @else {
                 <activity-indicator class="spinner" accessibilityLabel="Loading comments" />
               }
@@ -231,9 +241,12 @@ export class ActivityDetailPage {
   private readonly api = inject(Api);
   private readonly navigation = inject(NativeNavigation);
   private readonly dialogs = inject(Dialogs);
+  private readonly focused = injectPageFocused();
 
   protected readonly activity = signal<Activity | null>(null);
+  /** Null while loading, and when the comments did not load (`commentsError` says why). */
   protected readonly comments = signal<ActivityComment[] | null>(null);
+  protected readonly commentsError = signal('');
   protected readonly loadError = signal('');
   protected readonly error = signal('');
   protected readonly busy = signal(false);
@@ -242,6 +255,8 @@ export class ActivityDetailPage {
   protected readonly kudoed = signal(false);
   protected readonly draft = signal('');
   private request = 0;
+  /** Bumped by every acknowledged kudos change, so an older load cannot overwrite it. */
+  private kudosVersion = 0;
 
   protected readonly plural = plural;
   protected readonly initialsOf = initials;
@@ -277,6 +292,13 @@ export class ActivityDetailPage {
       this.session.token();
       untracked(() => void this.load());
     });
+    // Coming back from Edit (or anywhere stacked on top), show what changed there.
+    let wasFocused = true;
+    effect(() => {
+      const focused = this.focused();
+      if (focused && !wasFocused && untracked(this.activity)) void this.load();
+      wasFocused = focused;
+    });
   }
 
   private path(suffix = ''): string {
@@ -285,20 +307,30 @@ export class ActivityDetailPage {
 
   async load(): Promise<void> {
     const request = ++this.request;
+    const kudosVersion = this.kudosVersion;
     this.loadError.set('');
     try {
       const [{ activity }, comments] = await Promise.all([
         this.api.get<{ activity: Activity }>(this.path()),
         this.api
           .get<{ comments: ActivityComment[] }>(this.path('/comments'))
-          .then((result) => result.comments)
-          .catch(() => [] as ActivityComment[]),
+          .then((result) => ({ ok: true as const, list: result.comments }))
+          .catch((error: unknown) => ({ ok: false as const, error: errorMessage(error) })),
       ]);
       if (request !== this.request) return;
       this.activity.set(activity);
-      this.kudos.set(activity.kudos ?? 0);
-      this.kudoed.set(!!activity.kudoed);
-      this.comments.set(comments);
+      // A kudos change acknowledged while this was loading is newer than this snapshot.
+      if (kudosVersion === this.kudosVersion) {
+        this.kudos.set(activity.kudos ?? 0);
+        this.kudoed.set(!!activity.kudoed);
+      }
+      if (comments.ok) {
+        this.comments.set(comments.list);
+        this.commentsError.set('');
+      } else {
+        this.comments.set(null);
+        this.commentsError.set(comments.error);
+      }
     } catch (error) {
       if (request === this.request) {
         this.activity.set(null);
@@ -312,6 +344,16 @@ export class ActivityDetailPage {
       this.path('/comments'),
     );
     this.comments.set(comments);
+    this.commentsError.set('');
+  }
+
+  protected async retryComments(): Promise<void> {
+    this.commentsError.set('');
+    try {
+      await this.reloadComments();
+    } catch (error) {
+      this.commentsError.set(errorMessage(error));
+    }
   }
 
   protected async refresh(): Promise<void> {
@@ -333,21 +375,25 @@ export class ActivityDetailPage {
       const result = await this.api.post<{ kudos: number; kudoed: boolean }>(this.path('/kudos'), {
         kudos: !this.kudoed(),
       });
+      this.kudosVersion++;
       this.kudos.set(result.kudos);
       this.kudoed.set(result.kudoed);
     });
   }
 
   protected async addComment(): Promise<void> {
-    const body = this.draft().trim();
+    const typed = this.draft();
+    const body = typed.trim();
     if (!body) return;
     await this.run(async () => {
       const { comment } = await this.api.post<{ comment: ActivityComment }>(
         this.path('/comments'),
         { body },
       );
-      this.comments.update((comments) => [...(comments ?? []), comment]);
-      this.draft.set('');
+      // Not into a list that failed to load: the reload below brings the real one.
+      this.comments.update((comments) => (comments ? [...comments, comment] : comments));
+      // Keep anything typed while this one was posting.
+      if (this.draft() === typed) this.draft.set('');
       await this.reloadComments().catch(() => undefined);
     });
   }
@@ -360,7 +406,7 @@ export class ActivityDetailPage {
     if (!sure) return;
     await this.run(async () => {
       await this.api.delete(this.path(`/comments/${encodeURIComponent(comment.id)}`));
-      this.comments.update((comments) => (comments ?? []).filter((item) => item.id !== comment.id));
+      this.comments.update((comments) => comments?.filter((item) => item.id !== comment.id) ?? null);
     });
   }
 
