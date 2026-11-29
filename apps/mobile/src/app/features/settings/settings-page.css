@@ -46,7 +46,7 @@
   font-size: 16px;
 }
 .input[data-invalid='true'][data-touched='true'] {
-  border-color: #b3261e;
+  border-color: var(--danger);
 }
 .multiline {
   min-height: 88px;
@@ -146,7 +146,7 @@
   font-weight: 600;
 }
 .danger {
-  color: #b3261e;
+  color: var(--danger);
 }
 .spinner {
   color: var(--brand);
@@ -155,7 +155,7 @@
   color: var(--on-brand);
 }
 .error {
-  color: #b3261e;
+  color: var(--danger);
   font-size: 14px;
 }
 .notice {

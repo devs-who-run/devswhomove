@@ -28,7 +28,7 @@
   font-size: 16px;
 }
 .input[data-invalid='true'][data-touched='true'] {
-  border-color: #b3261e;
+  border-color: var(--danger);
 }
 .input:disabled {
   background-color: var(--surface-soft);
@@ -139,6 +139,6 @@
   color: var(--on-brand);
 }
 .error {
-  color: #b3261e;
+  color: var(--danger);
   font-size: 14px;
 }

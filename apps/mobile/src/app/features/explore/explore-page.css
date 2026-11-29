@@ -93,7 +93,7 @@
   line-height: 20px;
 }
 .error {
-  color: #b3261e;
+  color: var(--danger);
 }
 .section {
   gap: 10px;

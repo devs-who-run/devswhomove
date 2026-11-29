@@ -126,7 +126,7 @@
 }
 .danger {
   border-width: 1px;
-  border-color: #b3261e;
+  border-color: var(--danger);
   background-color: var(--surface);
 }
 .label {
@@ -138,7 +138,7 @@
   color: var(--on-brand);
 }
 .danger-label {
-  color: #b3261e;
+  color: var(--danger);
 }
 .kudos {
   align-items: center;
@@ -199,7 +199,7 @@
   line-height: 21px;
 }
 .delete-comment {
-  color: #b3261e;
+  color: var(--danger);
   font-size: 13px;
   font-weight: 600;
 }
@@ -237,6 +237,6 @@
   text-align: center;
 }
 .error {
-  color: #b3261e;
+  color: var(--danger);
   font-size: 14px;
 }

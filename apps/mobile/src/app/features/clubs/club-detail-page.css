@@ -64,10 +64,10 @@
   color: var(--on-brand);
 }
 .danger {
-  color: #b3261e;
+  color: var(--danger);
 }
 .error {
-  color: #b3261e;
+  color: var(--danger);
   font-size: 14px;
 }
 .section {

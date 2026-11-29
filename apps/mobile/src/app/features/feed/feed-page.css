@@ -96,6 +96,6 @@
   font-weight: 600;
 }
 .error {
-  color: #b3261e;
+  color: var(--danger);
   font-size: 14px;
 }

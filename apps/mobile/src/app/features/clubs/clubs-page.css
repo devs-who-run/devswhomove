@@ -112,7 +112,7 @@
 }
 .field-error,
 .error {
-  color: #b3261e;
+  color: var(--danger);
   font-size: 13px;
 }
 .error {
