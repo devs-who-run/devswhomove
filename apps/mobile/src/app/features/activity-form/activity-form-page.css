@@ -1,0 +1,144 @@
+.screen {
+  flex: 1;
+  background-color: var(--page);
+}
+.center {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.body {
+  gap: 8px;
+  padding: 20px 20px 40px;
+}
+.label {
+  margin-top: 10px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.input {
+  min-height: 48px;
+  padding: 0 14px;
+  border-width: 1px;
+  border-color: var(--border-strong);
+  border-radius: 12px;
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+}
+.input[data-invalid='true'][data-touched='true'] {
+  border-color: #b3261e;
+}
+.input:disabled {
+  background-color: var(--surface-soft);
+  color: var(--text-soft);
+}
+.notes {
+  min-height: 96px;
+  padding: 12px 14px;
+}
+.row {
+  flex-direction: row;
+  gap: 10px;
+}
+.grow {
+  flex: 1;
+}
+.field {
+  gap: 8px;
+}
+.time {
+  width: 96px;
+}
+.chips {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 8px 14px;
+  border-width: 1px;
+  border-color: var(--border-strong);
+  border-radius: 999px;
+  background-color: var(--surface);
+}
+.chip:disabled {
+  opacity: 0.6;
+}
+.chip.selected {
+  border-color: var(--brand);
+  background-color: var(--brand);
+}
+.chip-label {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.selected-label {
+  color: var(--on-brand);
+}
+.switch-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px;
+  border-width: 1px;
+  border-color: var(--border);
+  border-radius: 12px;
+  background-color: var(--surface);
+}
+.switch-text {
+  flex: 1;
+  gap: 2px;
+}
+.switch-title {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+.note {
+  color: var(--text-soft);
+  font-size: 14px;
+}
+.banner {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: var(--surface-soft);
+}
+.banner-text {
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 19px;
+}
+.button {
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  margin-top: 16px;
+  border-radius: 12px;
+  background-color: var(--brand);
+}
+.button:disabled {
+  opacity: 0.6;
+}
+.button-label {
+  color: var(--on-brand);
+  font-size: 16px;
+  font-weight: 600;
+}
+.spinner {
+  color: var(--brand);
+}
+.spinner-on-brand {
+  color: var(--on-brand);
+}
+.error {
+  color: #b3261e;
+  font-size: 14px;
+}
