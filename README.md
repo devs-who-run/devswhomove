@@ -355,21 +355,25 @@ For local testing without a Strava app, set `STRAVA_API_ORIGIN` to a mock server
 
 ## Deploy
 
+Run Wrangler through Nx with `pnpm wrangler <command>` (short for `pnpm nx run api:wrangler -- <command>`). Nx runs it from `apps/api`, so it always uses `apps/api/wrangler.jsonc`, `apps/api/.dev.vars` and the local state in `apps/api/.wrangler`, wherever you start it. For example: `pnpm wrangler tail` or `pnpm wrangler d1 execute devs-who-move --remote --command "SELECT 1"`.
+
 ```sh
-pnpm exec wrangler d1 create devs-who-move
-pnpm exec wrangler r2 bucket create devs-who-move-photos
+pnpm wrangler d1 create devs-who-move
+pnpm wrangler r2 bucket create devs-who-move-photos
 ```
 
 Set the returned `database_id` in `apps/api/wrangler.jsonc`. Set `vars.APP_URL` to the final **HTTPS** origin. Create a separate production GitHub OAuth App with that origin and `/auth/github/callback`.
 
 ```sh
-pnpm exec wrangler secret put GITHUB_CLIENT_ID -c apps/api/wrangler.jsonc
-pnpm exec wrangler secret put GITHUB_CLIENT_SECRET -c apps/api/wrangler.jsonc
-pnpm exec wrangler secret put ATPROTO_OAUTH_PRIVATE_KEY -c apps/api/wrangler.jsonc
-pnpm exec wrangler secret put ATPROTO_SESSION_KEY -c apps/api/wrangler.jsonc
+pnpm wrangler secret put GITHUB_CLIENT_ID
+pnpm wrangler secret put GITHUB_CLIENT_SECRET
+pnpm wrangler secret put ATPROTO_OAUTH_PRIVATE_KEY
+pnpm wrangler secret put ATPROTO_SESSION_KEY
 pnpm run db:remote   # also run after pulling new migrations
 pnpm run deploy
 ```
+
+If Cloudflare deploys this repository from Git (Workers Builds), set its deploy command to `pnpm run deploy`, which builds `web` and then deploys `api`.
 
 Do not deploy with the placeholder database ID or localhost `APP_URL`. No deployment or remote database changes are performed by local setup.
 

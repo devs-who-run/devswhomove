@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "scripts": {
     "nx": "nx",
+    "wrangler": "nx run api:wrangler --output-style=stream-without-prefixes --",
     "start": "nx run api:start",
     "dev:ui": "nx serve web",
     "dev:api": "nx run api:dev",
