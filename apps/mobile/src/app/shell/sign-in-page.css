@@ -1,0 +1,72 @@
+.screen {
+  flex: 1;
+  background-color: var(--page);
+}
+.body {
+  gap: 14px;
+  padding: 24px;
+}
+.title {
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 800;
+}
+.lede {
+  color: var(--text-soft);
+  font-size: 16px;
+  line-height: 23px;
+  margin-bottom: 12px;
+}
+.button {
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  border-radius: 12px;
+}
+.button:disabled {
+  opacity: 0.6;
+}
+.primary {
+  background-color: var(--brand);
+}
+.secondary {
+  border-width: 1px;
+  border-color: var(--border-strong);
+  background-color: var(--surface);
+}
+.label {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+}
+.on-brand {
+  color: var(--on-brand);
+}
+.spinner {
+  color: var(--brand);
+}
+.spinner-on-brand {
+  color: var(--on-brand);
+}
+.divider {
+  align-items: center;
+  margin-top: 12px;
+}
+.or {
+  color: var(--muted);
+  font-size: 13px;
+}
+.input {
+  min-height: 48px;
+  padding: 0 14px;
+  border-width: 1px;
+  border-color: var(--border-strong);
+  border-radius: 12px;
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+}
+.error {
+  color: #b3261e;
+  font-size: 14px;
+}

@@ -6,7 +6,12 @@ import { AppRegistry, Image, Platform, processColor } from 'react-native';
 import { mount } from '@ng-native/platform';
 import { currentConditions, deviceTokens, watchConditions } from '@ng-native/device';
 import { getFabricUIManager, registerPlatformComponents } from '@ng-native/fabric';
+import { withComponentInputBinding } from '@angular/router';
+import { SvgImages } from '@ng-native/icons';
+import { provideNativeRouter, withHeaderDefaults, withSvgIcons, withTabDefaults } from '@ng-native/router';
 import { App } from './app/app.ts';
+import { routes } from './app/app.routes.ts';
+import { CHROME_COLORS } from './app/core/chrome-colors.ts';
 import { globalStyles } from './theme.ts';
 
 registerPlatformComponents(Platform.OS);
@@ -15,6 +20,22 @@ registerPlatformComponents(Platform.OS);
 const mountOptions = () => ({
   // The shared design tokens from libs/shared/design-tokens, light and `.dark`.
   globalStyles,
+  providers: [
+    provideNativeRouter(
+      routes,
+      withComponentInputBinding(),
+      withSvgIcons(SvgImages),
+      withHeaderDefaults((scheme) => ({
+        backgroundColor: CHROME_COLORS[scheme].page,
+        color: CHROME_COLORS[scheme].brand,
+        titleColor: CHROME_COLORS[scheme].text,
+      })),
+      withTabDefaults((scheme) => ({
+        tintColor: CHROME_COLORS[scheme].brand,
+        backgroundColor: CHROME_COLORS[scheme].surface,
+      })),
+    ),
+  ],
   // Colours, as the integers the platform wants.
   processColor,
   // What `@media` resolves against. Without it every media query is false and a responsive

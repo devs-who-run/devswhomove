@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { Image, Text, View } from '@ng-native/components';
 import type { Activity } from '@devs-who-move/shared-models';
-import { formatDistance, formatDuration } from './format.ts';
+import { formatDistance, formatDuration } from '../../core/format.ts';
 
 @Component({
   imports: [Image, Text, View],

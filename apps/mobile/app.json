@@ -24,7 +24,16 @@
       }
     },
     "plugins": [
-      "@ng-native/metro"
+      "@ng-native/metro",
+      "expo-web-browser",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "DevsWhoMove uses your location to show routes, people and events near you."
+        }
+      ]
     ]
   }
 }
