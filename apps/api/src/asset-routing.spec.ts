@@ -177,7 +177,7 @@ describe('deployed asset routing', () => {
     expect(page.headers.get('content-type')).toContain('text/html');
     const html = await page.text();
     expect(html).toContain('<title>Privacy policy · Devs Who Move</title>');
-    expect(html).toContain('Effective date: 29 November 2026');
+    expect(html).toContain('Effective date: 30 November 2026');
     // The static page, not the SPA shell with injected share tags.
     expect(html).not.toContain('<app-root>');
     expect(html).not.toContain('og:image');
