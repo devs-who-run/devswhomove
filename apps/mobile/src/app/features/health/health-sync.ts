@@ -135,8 +135,10 @@ export class HealthSync {
       this.pending = true;
       return;
     }
+    const generation = this.generation;
     await this.refresh();
-    if (!this.permitted()) return;
+    // Stopped, or turned off by an account signed in meanwhile, while Health Connect answered.
+    if (this.generation !== generation || !this.state()?.enabled || !this.permitted()) return;
     if (this.syncing()) {
       this.pending = true;
       return;

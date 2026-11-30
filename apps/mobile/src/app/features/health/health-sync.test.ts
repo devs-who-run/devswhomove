@@ -212,6 +212,24 @@ describe('Health Connect sync', () => {
     await waitFor(() => expect(sync.syncing()).toBe(false));
   });
 
+  test('stopping while the launch sync checks Health Connect sends nothing', async () => {
+    const sessions = [run];
+    const health = fakeHealth({ sessions });
+    const { posts, sync, user } = await setup(health);
+    await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    sessions.push({ ...run, metadata: { ...run.metadata, id: 'hc-new' } });
+
+    // The stop lands while the launch path waits for Health Connect's granted permissions.
+    const granted = health.getGrantedPermissions.bind(health);
+    health.getGrantedPermissions = async () => {
+      sync.disconnect();
+      return granted();
+    };
+    await sync.syncIfEnabled();
+    expect(posts).toHaveLength(1);
+  });
+
   test('says so when access is declined', async () => {
     const { posts, user } = await setup(fakeHealth({ sessions: [run], grant: false }));
     await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
