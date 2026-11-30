@@ -17,6 +17,8 @@ import { Api, errorMessage } from '../../core/api.ts';
 import { API_URL } from '../../core/config.ts';
 import { Session } from '../../core/session.ts';
 import { SignedOut } from '../../shell/signed-out.ts';
+import { HealthConnectCard } from '../health/health-connect-card.ts';
+import { HealthSync } from '../health/health-sync.ts';
 import { PROFILE_LIMITS, fromProfile, toProfileUpdate, type ProfileFormModel } from './settings-model.ts';
 
 /** What the web app does that the phone app hands over to it, opened in the in-app browser. */
@@ -31,6 +33,7 @@ const WEB_LINKS = [
   imports: [
     ActivityIndicator,
     FormField,
+    HealthConnectCard,
     NativeHeader,
     Pressable,
     ScrollView,
@@ -134,6 +137,11 @@ const WEB_LINKS = [
             <text class="muted">DevsWhoMove follows your phone's light or dark setting.</text>
           </view>
 
+          @if (healthSupported()) {
+            <text class="section">Workout sync</text>
+            <app-health-connect-card />
+          }
+
           <text class="section">On the web</text>
           <view class="card list">
             @for (link of links; track link.label; let last = $last) {
@@ -189,6 +197,9 @@ export class SettingsPage {
 
   protected readonly sports = SPORTS;
   protected readonly links = WEB_LINKS;
+  private readonly health = inject(HealthSync);
+  /** Health Connect is Android's; the section is not shown on iOS. */
+  protected readonly healthSupported = computed(() => this.health.availability() !== 'unsupported');
   protected readonly atproto = computed(() => this.session.viewer()?.provider === 'atproto');
   protected readonly saving = signal(false);
   protected readonly error = signal('');

@@ -21,7 +21,11 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png",
         "backgroundColor": "#234d3c"
-      }
+      },
+      "permissions": [
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_DISTANCE"
+      ]
     },
     "scheme": "devswhomove",
     "extra": {
@@ -53,6 +57,15 @@
           "dark": {
             "image": "./assets/splash-icon.png",
             "backgroundColor": "#0e1814"
+          }
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
           }
         }
       ]
