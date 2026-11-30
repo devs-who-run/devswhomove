@@ -55,6 +55,8 @@ export class HealthSync {
   private initialized: Promise<boolean> | null = null;
   /** Bumped by `disconnect()`, so a sync already running stops before its next upload or save. */
   private generation = 0;
+  /** A launch sync asked for while another sync ran; started when that one finishes. */
+  private pending = false;
 
   readonly availability = signal<HealthAvailability>(this.health ? 'available' : 'unsupported');
   /** Whether Health Connect lets the app read exercise sessions. */
@@ -127,8 +129,19 @@ export class HealthSync {
   /** Sync if the person turned it on; quiet when there is nothing to do. For app start. */
   async syncIfEnabled(): Promise<void> {
     if (!this.health || !this.state()?.enabled) return;
+    // A sync already running may belong to the account that just signed out: run again after it,
+    // which checks the account and its setting afresh.
+    if (this.syncing()) {
+      this.pending = true;
+      return;
+    }
     await this.refresh();
-    if (this.permitted()) await this.sync();
+    if (!this.permitted()) return;
+    if (this.syncing()) {
+      this.pending = true;
+      return;
+    }
+    await this.sync();
   }
 
   /** Read the last 30 days of workouts and send the ones not sent before. */
@@ -200,6 +213,10 @@ export class HealthSync {
       if (current()) this.error.set(errorMessage(error));
     } finally {
       this.syncing.set(false);
+      if (this.pending) {
+        this.pending = false;
+        void this.syncIfEnabled();
+      }
     }
   }
 

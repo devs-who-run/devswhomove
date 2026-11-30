@@ -187,6 +187,31 @@ describe('Health Connect sync', () => {
     expect(posts).toHaveLength(2);
   });
 
+  test('a sign-in during a running sync syncs the new account once that sync ends', async () => {
+    const sessions = [run];
+    let signIn = () => undefined as void;
+    const { posts, session, sync, user } = await setup(fakeHealth({ sessions }), () => signIn());
+    // Both accounts have turned the sync on.
+    await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    session.viewer.set({ ...viewer, id: 'u2' });
+    await sync.connect();
+    session.viewer.set(viewer);
+    sessions.push({ ...run, metadata: { ...run.metadata, id: 'hc-new' } });
+    posts.length = 0;
+
+    // While u1 is uploading, u2 signs in and the app asks for its launch sync.
+    signIn = () => {
+      signIn = () => undefined;
+      session.viewer.set({ ...viewer, id: 'u2' });
+      void sync.syncIfEnabled();
+    };
+    await user.press(screen.getByRole('button', { name: 'Sync now' }));
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1]?.activities.map((item) => item.externalId)).toEqual(['hc-new']);
+    await waitFor(() => expect(sync.syncing()).toBe(false));
+  });
+
   test('says so when access is declined', async () => {
     const { posts, user } = await setup(fakeHealth({ sessions: [run], grant: false }));
     await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
