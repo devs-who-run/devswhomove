@@ -57,6 +57,8 @@ export interface TestProviderOptions {
   token?: string | null;
   handler?: Handler;
   browser?: NativeBrowser;
+  /** The native crypto module; defaults to Node's. */
+  crypto?: NativeCrypto;
 }
 
 /**
@@ -75,7 +77,7 @@ export function testProviders(options: TestProviderOptions = {}): { providers: P
       { provide: API_URL, useValue: TEST_API },
       { provide: FETCH, useValue: api.fetch },
       { provide: SecureStorage, useValue: new Store(store) },
-      { provide: Crypto.SOURCE, useValue: nodeCrypto },
+      { provide: Crypto.SOURCE, useValue: options.crypto ?? nodeCrypto },
       { provide: Browser.SOURCE, useValue: options.browser ?? null },
     ],
   };
