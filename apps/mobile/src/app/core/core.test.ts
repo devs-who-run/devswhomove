@@ -6,7 +6,8 @@ import { Api, ApiError } from './api.ts';
 import { base64ToBase64Url, base64Url } from './pkce.ts';
 import { Session } from './session.ts';
 import { formatDistance, formatDuration } from './format.ts';
-import { TEST_API, testProviders, type TestProviderOptions } from '../testing/fakes.ts';
+import { TEST_API, nodeCrypto, testProviders, type TestProviderOptions } from '../testing/fakes.ts';
+import type { NativeCrypto } from '@ng-native/expo/crypto';
 
 const viewer = {
   id: 'u1',
@@ -129,6 +130,29 @@ describe('Session', () => {
     await refreshing;
     expect(session.token()).toBe('dws_new');
     expect(session.viewer()?.id).toBe('u2');
+  });
+
+  test('a crypto module that fails is an error, not a button that does nothing', async () => {
+    let opened = false;
+    const browser: NativeBrowser = {
+      openBrowserAsync: async () => ({ type: 'opened' }),
+      openAuthSessionAsync: async () => {
+        opened = true;
+        return { type: 'cancel' };
+      },
+    };
+    const crypto = {
+      ...nodeCrypto,
+      getRandomBytesAsync: async () => {
+        throw new Error("Cannot find native module 'ExpoCrypto'");
+      },
+    } as NativeCrypto;
+    const { session } = setup({ browser, crypto });
+    expect(await session.signIn('github')).toEqual({
+      status: 'error',
+      message: 'Could not start sign-in. Please try again.',
+    });
+    expect(opened).toBe(false);
   });
 
   test('a closed browser is a cancel', async () => {

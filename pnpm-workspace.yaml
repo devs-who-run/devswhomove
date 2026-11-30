@@ -1,3 +1,6 @@
+packages:
+  - apps/mobile
+
 allowBuilds:
   '@parcel/watcher': true
   core-js: true

@@ -36,12 +36,19 @@ export class Session {
   readonly signedIn = computed(() => this.token() !== null);
 
   async signIn(provider: SignInProvider, handle?: string): Promise<SignInResult> {
-    const verifier = base64Url(await this.crypto.randomBytesAsync(32));
-    const challenge = base64ToBase64Url(
-      await this.crypto.digestString(CryptoDigestAlgorithm.SHA256, verifier, {
-        encoding: CryptoEncoding.BASE64,
-      }),
-    );
+    let verifier: string;
+    let challenge: string;
+    try {
+      verifier = base64Url(await this.crypto.randomBytesAsync(32));
+      challenge = base64ToBase64Url(
+        await this.crypto.digestString(CryptoDigestAlgorithm.SHA256, verifier, {
+          encoding: CryptoEncoding.BASE64,
+        }),
+      );
+    } catch {
+      // A build without the crypto module: say so instead of leaving the button doing nothing.
+      return { status: 'error', message: 'Could not start sign-in. Please try again.' };
+    }
     const start = new URL(`${this.apiUrl}/auth/${provider}`);
     if (provider === 'atproto') start.searchParams.set('handle', handle?.trim() ?? '');
     start.searchParams.set('mobile_challenge', challenge);
