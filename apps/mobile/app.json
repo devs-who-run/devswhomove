@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "DevsWhoMove",
-    "slug": "devswhomove",
+    "slug": "devs-who-move",
+    "owner": "santoshyadavdev",
     "version": "1.0.0",
     "platforms": [
       "ios",
@@ -28,6 +29,9 @@
     "extra": {
       "router": {
         "root": "src/app"
+      },
+      "eas": {
+        "projectId": "b37370d9-1938-4357-88de-7b1efcc73e60"
       }
     },
     "plugins": [
