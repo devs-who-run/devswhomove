@@ -47,11 +47,14 @@ export class HealthSync {
   private readonly health = inject(HEALTH_CONNECT);
   private readonly api = inject(Api);
   private readonly session = inject(Session);
-  private readonly stored = inject(SecureStorage).signal<HealthSyncState | null>(
+  /** Per account, so one account connecting keeps another's sent IDs. */
+  private readonly stored = inject(SecureStorage).signal<Record<string, HealthSyncState>>(
     'dwm.healthConnect',
-    null,
+    {},
   );
   private initialized: Promise<boolean> | null = null;
+  /** Bumped by `disconnect()`, so a sync already running stops before its next upload or save. */
+  private generation = 0;
 
   readonly availability = signal<HealthAvailability>(this.health ? 'available' : 'unsupported');
   /** Whether Health Connect lets the app read exercise sessions. */
@@ -63,8 +66,7 @@ export class HealthSync {
   /** The stored state, for the signed-in account only. */
   readonly state = computed(() => {
     const viewer = this.session.viewer();
-    const stored = this.stored();
-    return viewer && stored?.userId === viewer.id ? stored : null;
+    return viewer ? (this.stored()[viewer.id] ?? null) : null;
   });
   readonly enabled = computed(() => Boolean(this.state()?.enabled) && this.permitted());
   readonly lastSyncedAt = computed(() => this.state()?.lastSyncedAt ?? null);
@@ -105,14 +107,15 @@ export class HealthSync {
       this.error.set('Allow DevsWhoMove to read exercise in Health Connect to import workouts.');
       return;
     }
-    this.save({ ...(this.state() ?? emptyState(viewer.id)), enabled: true });
+    this.update(viewer.id, (state) => ({ ...state, enabled: true }));
     await this.sync();
   }
 
   /** Stop syncing here. Health Connect's grant stays until it is removed in Health Connect. */
   disconnect(): void {
-    const state = this.state();
-    if (state) this.save({ ...state, enabled: false });
+    this.generation++;
+    const viewer = this.session.viewer();
+    if (viewer && this.state()) this.update(viewer.id, (state) => ({ ...state, enabled: false }));
     this.message.set('');
     this.error.set('');
   }
@@ -136,13 +139,17 @@ export class HealthSync {
     this.syncing.set(true);
     this.error.set('');
     this.message.set('');
-    const current = () => this.session.token() === token && this.session.viewer()?.id === viewer.id;
+    const generation = this.generation;
+    // Whether this sync still belongs to the signed-in account, and was not stopped meanwhile.
+    const current = () =>
+      this.session.token() === token &&
+      this.session.viewer()?.id === viewer.id &&
+      this.generation === generation;
     try {
       if (!(await this.ready())) throw new Error(this.unavailableMessage());
       const now = Date.now();
       const since = now - LOOKBACK_DAYS * DAY_MS;
-      const state = this.state() ?? { ...emptyState(viewer.id), enabled: true };
-      const sent = pruneSent(state.sent, since);
+      const sent = pruneSent(this.state()?.sent ?? {}, since);
 
       const sessions = (await this.readSessions(since, now)).filter(
         (session) => isWorkout(session) && !sent[session.metadata!.id!],
@@ -162,6 +169,8 @@ export class HealthSync {
       let imported = 0;
       for (const [source, entries] of bySource) {
         for (const batch of batches(entries)) {
+          // Checked before sending: no workouts go to an account that signed out, or after a stop.
+          if (!current()) return;
           const response = await this.api.post<ImportResponse>('/api/imports', {
             source,
             activities: batch.map((entry) => entry.item),
@@ -173,12 +182,15 @@ export class HealthSync {
             sent[entry.item.externalId] = entry.start;
             if (result.status === 'imported') imported++;
           }
-          // Saved per batch, so a failure part-way does not send the same workouts again.
-          this.save({ ...state, sent: { ...sent } });
+          // Saved per batch, so a failure part-way does not send the same workouts again. Only the
+          // sent IDs change: a stop made meanwhile keeps `enabled: false`.
+          const acknowledged = { ...sent };
+          this.update(viewer.id, (state) => ({ ...state, sent: acknowledged }));
         }
       }
       if (!current()) return;
-      this.save({ ...state, sent, lastSyncedAt: new Date(now).toISOString() });
+      const lastSyncedAt = new Date(now).toISOString();
+      this.update(viewer.id, (state) => ({ ...state, sent, lastSyncedAt }));
       this.message.set(
         imported === 0
           ? 'No new workouts in Health Connect.'
@@ -191,8 +203,9 @@ export class HealthSync {
     }
   }
 
-  private save(state: HealthSyncState): void {
-    this.stored.set(state);
+  /** Change one account's stored state, starting from what is stored now. */
+  private update(userId: string, change: (state: HealthSyncState) => HealthSyncState): void {
+    this.stored.update((all) => ({ ...all, [userId]: change(all[userId] ?? emptyState(userId)) }));
   }
 
   /** Check the SDK once, and initialize it. False when Health Connect cannot be used. */

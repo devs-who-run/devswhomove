@@ -60,6 +60,7 @@
           }
         }
       ],
+      "./plugins/with-health-connect-privacy",
       "react-native-health-connect",
       [
         "expo-build-properties",

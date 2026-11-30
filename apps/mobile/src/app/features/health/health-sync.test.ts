@@ -66,7 +66,7 @@ function fakeHealth(options: { sessions?: HealthExerciseSession[]; grant?: boole
   return module;
 }
 
-async function setup(health: HealthConnectModule | null) {
+async function setup(health: HealthConnectModule | null, onImport?: () => void) {
   const posts: { source: string; activities: { externalId: string; distance: number | null }[] }[] = [];
   const fakes = testProviders({
     token: 'dws_t',
@@ -74,6 +74,7 @@ async function setup(health: HealthConnectModule | null) {
       if (url.pathname !== '/api/imports') return undefined;
       const body = JSON.parse(String(init.body)) as (typeof posts)[number];
       posts.push(body);
+      onImport?.();
       return Response.json({
         results: body.activities.map((_, index) => ({ index, status: 'imported' })),
       });
@@ -82,10 +83,11 @@ async function setup(health: HealthConnectModule | null) {
   const result = await render(HealthConnectCard, {
     providers: [...fakes.providers, { provide: HEALTH_CONNECT, useValue: health }],
   });
-  result.componentRef.injector.get(Session).viewer.set(viewer);
+  const session = result.componentRef.injector.get(Session);
+  session.viewer.set(viewer);
   const sync = result.componentRef.injector.get(HealthSync);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  return { ...fakes, posts, sync, user: userEvent.setup() };
+  return { ...fakes, posts, session, sync, user: userEvent.setup() };
 }
 
 describe('Health Connect import model', () => {
@@ -139,6 +141,50 @@ describe('Health Connect sync', () => {
     await sync.sync();
     expect(posts).toHaveLength(1);
     expect(sync.message()).toBe('No new workouts in Health Connect.');
+  });
+
+  test('stopping during a sync sends no further batches and stays stopped', async () => {
+    // 201 workouts from one app make two batches; the stop lands while the first is uploading.
+    const sessions = Array.from({ length: 201 }, (_, index) => ({
+      ...run,
+      startTime: minutesAgo(10_000 - index * 40),
+      endTime: minutesAgo(10_000 - index * 40 - 30),
+      metadata: { ...run.metadata, id: `hc-${index}` },
+    }));
+    let stop = () => undefined as void;
+    const { posts, sync, user } = await setup(fakeHealth({ sessions }), () => stop());
+    stop = () => sync.disconnect();
+    await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
+    await waitFor(() => expect(sync.syncing()).toBe(false));
+    expect(posts).toHaveLength(1);
+    expect(sync.state()?.enabled).toBe(false);
+  });
+
+  test('no workouts are sent once the account has signed out', async () => {
+    const sessions = [run];
+    const { posts, session, sync, user } = await setup(fakeHealth({ sessions }));
+    await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    // A new workout is read, and the account signs out before it is uploaded.
+    sessions.push({ ...run, metadata: { ...run.metadata, id: 'hc-later' } });
+    const reading = sync.sync();
+    session.token.set(null);
+    await reading;
+    expect(posts).toHaveLength(1);
+  });
+
+  test('each account keeps its own sent workouts', async () => {
+    const { posts, session, sync, user } = await setup(fakeHealth({ sessions: [run] }));
+    await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+
+    session.viewer.set({ ...viewer, id: 'u2' });
+    await sync.connect();
+    expect(posts).toHaveLength(2);
+
+    session.viewer.set(viewer);
+    await sync.sync();
+    expect(posts).toHaveLength(2);
   });
 
   test('says so when access is declined', async () => {

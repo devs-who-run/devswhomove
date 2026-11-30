@@ -38,7 +38,13 @@ export class App {
     // Once someone is signed in, bring in new workouts from Health Connect if they turned it on.
     effect(() => {
       const viewer = this.session.viewer();
-      if (!viewer || viewer.id === this.healthSyncedFor) return;
+      // Signed out: the next sign-in, even by the same account, syncs again.
+      if (!viewer) {
+        this.healthSyncedFor = null;
+        return;
+      }
+      // The same sign-in, with its profile updated: already synced.
+      if (viewer.id === this.healthSyncedFor) return;
       this.healthSyncedFor = viewer.id;
       untracked(() => void this.health.syncIfEnabled());
     });

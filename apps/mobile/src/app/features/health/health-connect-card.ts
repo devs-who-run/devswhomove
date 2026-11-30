@@ -1,5 +1,6 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { ActivityIndicator, Pressable, Text, View } from '@ng-native/components';
+import { AppState } from '@ng-native/device';
 import { Browser } from '@ng-native/expo/browser';
 import { Session } from '../../core/session.ts';
 import { HealthSync } from './health-sync.ts';
@@ -16,7 +17,8 @@ const PLAY_STORE =
       <text class="title">Health Connect</text>
       <text class="muted">
         Import workouts from Samsung Health, Garmin Connect, Fitbit and other fitness bands. Only
-        the sport, start time, duration and distance are sent. Imports stay private.
+        each workout's sport, title, start time, duration, distance and Health Connect record ID
+        are sent. Imports stay private.
       </text>
 
       @if (atproto()) {
@@ -144,7 +146,13 @@ export class HealthConnectCard {
   });
 
   constructor() {
-    void this.sync.refresh();
+    // Checked each time the app comes to the front, so installing or updating Health Connect from
+    // the Play Store, or changing its access there, shows when the person comes back. The effect
+    // ends with the card.
+    const appState = inject(AppState);
+    effect(() => {
+      if (appState.active()) void this.sync.refresh();
+    });
   }
 
   protected async install(): Promise<void> {
