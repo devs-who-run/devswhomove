@@ -5,6 +5,7 @@
   },
   "build": {
     "preview": {
+      "pnpm": "12.16.1",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
@@ -14,6 +15,7 @@
       }
     },
     "production": {
+      "pnpm": "12.16.1",
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
