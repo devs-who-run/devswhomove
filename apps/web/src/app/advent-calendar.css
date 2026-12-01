@@ -220,6 +220,33 @@
   color: var(--text);
 }
 
+.challenge-audio {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.challenge-audio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.challenge-audio audio {
+  width: 100%;
+  max-width: 420px;
+  height: 40px;
+}
+
+.challenge-audio-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .challenge-actions {
   display: flex;
   flex-wrap: wrap;

@@ -71,6 +71,26 @@
         <h2>{{ selectedDay().title }}</h2>
         <p>{{ selectedDay().prompt }}</p>
         <p class="gentle-option"><strong>Make it yours:</strong> {{ selectedDay().gentle }}</p>
+        <div class="challenge-audio">
+          <span class="challenge-audio-label" id="advent-audio-label">
+            <app-icon name="volume" /> Listen to this prompt
+          </span>
+          @if (audioUnavailable().includes(selectedDay().date)) {
+            <p class="challenge-audio-note" role="status">
+              Audio isn't available for this day. The prompt above has every word.
+            </p>
+          } @else {
+            @for (day of [selectedDay()]; track day.date) {
+              <audio
+                controls
+                preload="none"
+                aria-labelledby="advent-audio-label"
+                [src]="day.audioSrc"
+                (error)="markAudioUnavailable(day)"
+              ></audio>
+            }
+          }
+        </div>
         @if (selectedDay().complete) {
           @if (selectedDay().restDay && selectedDay().activityCount === 0) {
             <p class="completion-note" role="status">

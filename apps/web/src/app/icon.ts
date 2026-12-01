@@ -3,7 +3,8 @@ import { SPORT_ICON_PATHS } from '@devs-who-move/shared-models';
 
 const PATHS: Record<string, string> = {
   // Brand mark: the track and chevron from public/brand/icon.svg, scaled from 512px to 24px.
-  brand: 'M9.94 5.81h4.12a6.19 6.19 0 0 1 0 12.38H9.94a6.19 6.19 0 0 1 0-12.38ZM11.06 9.84 13.69 12l-2.63 2.16',
+  brand:
+    'M9.94 5.81h4.12a6.19 6.19 0 0 1 0 12.38H9.94a6.19 6.19 0 0 1 0-12.38ZM11.06 9.84 13.69 12l-2.63 2.16',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   calendar: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2ZM7 14h3m4 0h3m-10 4h3',
   user: 'M20 21v-2a7 7 0 0 0-14 0v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
@@ -32,6 +33,7 @@ const PATHS: Record<string, string> = {
   link: 'm10 13 4-4M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 1 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0',
   share:
     'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  volume: 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',
   download: 'M12 3v12m-5-5 5 5 5-5M4 21h16',
   logout: 'M9 3H3v18h6m4-14 5 5-5 5m-6-5h15',
 };
