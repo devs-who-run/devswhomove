@@ -19,7 +19,8 @@
     "test:worker": "nx test api",
     "test:extension": "nx test vscode-extension",
     "affected": "nx affected -t build typecheck test",
-    "test:shared": "nx test shared-models"
+    "test:shared": "nx test shared-models",
+    "advent:audio": "node apps/web/scripts/generate-advent-audio.ts"
   },
   "private": true,
   "nx": {
