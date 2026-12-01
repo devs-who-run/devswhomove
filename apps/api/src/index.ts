@@ -3920,7 +3920,7 @@ export default {
       if (nonce || !secured.headers.has('Content-Security-Policy')) {
         secured.headers.set(
           'Content-Security-Policy',
-          `default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://elevenlabs.io https://cdn.jsdelivr.net blob:${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://avatars.githubusercontent.com https://storage.googleapis.com https://cdn.jsdelivr.net data: blob:; media-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com https://*.elevenlabs.io wss://*.elevenlabs.io; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`,
+          `default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://cdn.jsdelivr.net blob:${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://avatars.githubusercontent.com data: blob:; media-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com https://*.elevenlabs.io wss://*.elevenlabs.io; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`,
         );
       }
       if (nonce) {

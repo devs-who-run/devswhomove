@@ -41,6 +41,7 @@
     "@atproto/api": "^0.30.0",
     "@atproto/jwk-jose": "^0.2.4",
     "@atproto/oauth-client": "^0.9.0",
+    "@elevenlabs/client": "^1.38.0",
     "@ng-icons/core": "^36.1.0",
     "@ng-icons/heroicons": "^36.1.0",
     "@ng-native/components": "0.29.0",

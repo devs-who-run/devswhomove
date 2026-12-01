@@ -21,6 +21,33 @@
       ><button class="button outline" (click)="edit.emit()">
         <app-icon name="edit" /> Edit profile
       </button>
+      <button
+        class="button voice-call"
+        type="button"
+        [class.primary]="!voice.active()"
+        [class.outline]="voice.active()"
+        [class.live]="voice.active() && voice.state() !== 'connecting'"
+        [attr.aria-pressed]="voice.active()"
+        [disabled]="voice.state() === 'connecting'"
+        (click)="voice.toggle()"
+      >
+        @switch (voice.state()) {
+          @case ('idle') {
+            <app-icon name="mic" /> Plan your moves
+          }
+          @case ('connecting') {
+            Connecting…
+          }
+          @default {
+            <span class="live-dot" aria-hidden="true"></span>
+            {{ voice.state() === 'speaking' ? 'Coach speaking' : 'Listening' }} · End call
+          }
+        }
+      </button>
+      <span class="sr-only" role="status">{{ voice.status() }}</span>
+      @if (voice.error()) {
+        <p class="voice-call-error" role="alert">{{ voice.error() }}</p>
+      }
     }
     @if (remote() && viewer() && profile.id !== viewer()?.id) {
       <button
