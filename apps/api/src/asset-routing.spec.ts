@@ -237,7 +237,7 @@ describe('deployed asset routing', () => {
   it('preserves caching and the strict policy for non-HTML assets', async () => {
     const response = await runtime.dispatchFetch(`${origin}/asset.js`);
     expect(response.headers.get('Content-Security-Policy')).toContain(
-      "script-src 'self' https://static.cloudflareinsights.com;",
+      "script-src 'self' https://static.cloudflareinsights.com https://elevenlabs.io https://cdn.jsdelivr.net blob:;",
     );
     expect(response.headers.get('Content-Security-Policy')).not.toContain('nonce-');
     expect(response.headers.get('Cache-Control')).not.toBe('no-store');
