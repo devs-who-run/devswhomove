@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, input, output } from '@angular/core';
+import { Component, DestroyRef, inject, input, output } from '@angular/core';
 import { Icon } from './icon';
+import { VoiceCall } from './voice-call';
 import type { Profile, ProfileSocial } from '@devs-who-move/shared-models';
 
 @Component({
@@ -10,6 +11,12 @@ import type { Profile, ProfileSocial } from '@devs-who-move/shared-models';
   styleUrls: ['./page-layout.css', './privacy-callout.css', './profile-header.css'],
 })
 export class ProfileHeader {
+  readonly voice = inject(VoiceCall);
+
+  constructor() {
+    // The button that ends a call lives here, so leaving the profile ends the call too.
+    inject(DestroyRef).onDestroy(() => void this.voice.end());
+  }
   readonly profileData = input.required<Profile>();
   readonly viewer = input<Profile | null>(null);
   readonly remote = input(false);

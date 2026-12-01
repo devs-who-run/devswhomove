@@ -34,7 +34,6 @@ import { AppTopbar, type NavItem, type Page } from './app-topbar';
 import { AuthState } from './auth-state';
 import { localDate } from './date';
 import { ProfileSummary } from './profile-summary';
-import { VoiceAgent } from './voice-agent';
 import {
   type Activity,
   type Bootstrap,
@@ -83,7 +82,6 @@ const ROUTED_PAGES: readonly Page[] = [
     ActivityImports,
     AppTopbar,
     ProfileBadges,
-    VoiceAgent,
   ],
   selector: 'app-root',
   styleUrls: ['./page-layout.css', './app.css'],
