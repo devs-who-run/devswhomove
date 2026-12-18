@@ -19,6 +19,7 @@ export interface ActivityFormValue {
   occurredAt: string;
   duration: number;
   distance: number | null;
+  steps: number | null;
   notes: string;
   visibility: Visibility;
 }

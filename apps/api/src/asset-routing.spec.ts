@@ -54,6 +54,7 @@ describe('deployed asset routing', () => {
       '0013_activity_imports.sql',
       '0010_activity_routes.sql',
       '0011_route_centers.sql',
+      '0019_activity_steps.sql',
     ]) {
       const sql = await readFile(new URL(`../migrations/${migration}`, import.meta.url), 'utf8');
       for (const statement of sql

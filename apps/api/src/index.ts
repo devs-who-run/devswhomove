@@ -124,7 +124,7 @@ interface Identity {
 const ALL_SCOPES: AgentScope[] = ['activities:read', 'activities:write', 'events:read'];
 const ATPROTO_SYNC_INTERVAL_MS = 5 * 60_000;
 const ACTIVITY_SELECT = `SELECT a.id, a.user_id AS userId, u.username, u.name, u.avatar,
-  a.title, a.sport, a.occurred_at AS occurredAt, a.duration, a.distance, a.notes,
+  a.title, a.sport, a.occurred_at AS occurredAt, a.duration, a.distance, a.steps, a.notes,
   a.visibility, a.source, a.import_source AS importSource,
   CASE WHEN a.photo_key IS NULL THEN NULL
     ELSE '/api/activities/' || a.id || '/photo?v=' || substr(a.photo_key, -12) END AS photo,
@@ -137,6 +137,7 @@ const ATPROTO_ACTIVITY_SELECT = `SELECT a.uri AS id, a.did AS userId, u.handle A
   json_extract(a.record_json, '$.occurredAt') AS occurredAt,
   json_extract(a.record_json, '$.duration') AS duration,
   json_extract(a.record_json, '$.distance') AS distance,
+  json_extract(a.record_json, '$.steps') AS steps,
   json_extract(a.record_json, '$.notes') AS notes,
   'public' AS visibility, json_extract(a.record_json, '$.source') AS source,
   NULL AS importSource, NULL AS photo, NULL AS routeVisibility
@@ -767,6 +768,14 @@ async function events(
     .slice(0, 100);
 }
 
+/** Validate an optional whole-number step count; only walking activities keep one. */
+function steps(value: unknown, activitySport: Sport): number | null {
+  if (value == null) return null;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 1_000_000)
+    throw new HttpError(400, 'Step count must be a whole number between 0 and 1000000.');
+  return activitySport === 'Walking' ? value : null;
+}
+
 /** Build the public activity lexicon record for a validated application activity. */
 function activityRecord(row: Record<string, unknown>, source: 'web' | 'agent') {
   return {
@@ -776,6 +785,7 @@ function activityRecord(row: Record<string, unknown>, source: 'web' | 'agent') {
     occurredAt: row['occurredAt'],
     duration: row['duration'],
     ...(row['distance'] == null ? {} : { distance: row['distance'] }),
+    ...(row['steps'] == null ? {} : { steps: row['steps'] }),
     notes: row['notes'],
     source,
   };
@@ -823,8 +833,10 @@ async function saveAtprotoActivity(
     duration: number(input['duration'], 'Duration in minutes', 1, 1440),
     distance:
       input['distance'] == null ? null : number(input['distance'], 'Distance in km', 0, 2000),
+    steps: null as number | null,
     notes: text(input['notes'] ?? '', 'Notes', 2000, false),
   };
+  entry.steps = steps(input['steps'], entry.sport);
   const record = activityRecord(entry, actor.agent ? 'agent' : 'web');
   const created = await agent.com.atproto.repo.createRecord({
     repo: user.id,
@@ -874,13 +886,17 @@ async function saveActivity(
     notes: text(data['notes'] ?? '', 'Notes', 2000, false),
     visibility: actor.agent ? 'public' : requestedVisibility,
   };
+  const stepCount = steps(data['steps'], entry.sport);
   const key = keyInput == null ? null : text(keyInput, 'Idempotency key', 128);
-  const payloadHash = await hash(JSON.stringify(entry));
+  // Hash the step count only when present so replays from before steps existed still match.
+  const payloadHash = await hash(
+    JSON.stringify(stepCount === null ? entry : { ...entry, steps: stepCount }),
+  );
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO activities
-    (id, user_id, title, sport, occurred_at, duration, distance, notes, visibility, source, idempotency_key, payload_hash)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, idempotency_key) DO NOTHING`,
+    (id, user_id, title, sport, occurred_at, duration, distance, steps, notes, visibility, source, idempotency_key, payload_hash)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, idempotency_key) DO NOTHING`,
   )
     .bind(
       id,
@@ -890,6 +906,7 @@ async function saveActivity(
       entry.occurredAt,
       entry.duration,
       entry.distance,
+      stepCount,
       entry.notes,
       entry.visibility,
       actor.agent ? 'agent' : 'web',
@@ -1037,7 +1054,16 @@ async function listAtprotoRecords(
 function atprotoActivityRecord(value: unknown): Record<string, unknown> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const record = value as Record<string, unknown>;
-  const { title, sport: activitySport, occurredAt, duration, distance, notes, source } = record;
+  const {
+    title,
+    sport: activitySport,
+    occurredAt,
+    duration,
+    distance,
+    steps: stepCount,
+    notes,
+    source,
+  } = record;
   if (
     record['$type'] !== ACTIVITY_COLLECTION ||
     typeof title !== 'string' ||
@@ -1058,6 +1084,11 @@ function atprotoActivityRecord(value: unknown): Record<string, unknown> | undefi
         !Number.isFinite(distance) ||
         distance < 0 ||
         distance > 2000)) ||
+    (stepCount != null &&
+      (typeof stepCount !== 'number' ||
+        !Number.isInteger(stepCount) ||
+        stepCount < 0 ||
+        stepCount > 1_000_000)) ||
     typeof notes !== 'string' ||
     notes.length > 2000
   )
@@ -1069,6 +1100,7 @@ function atprotoActivityRecord(value: unknown): Record<string, unknown> | undefi
     occurredAt,
     duration,
     ...(distance == null ? {} : { distance }),
+    ...(stepCount == null || activitySport !== 'Walking' ? {} : { steps: stepCount }),
     notes,
     source: source === 'agent' ? 'agent' : 'web',
   };
