@@ -103,6 +103,7 @@ describe('GitHub OAuth protocol with mocked GitHub responses', () => {
           '0011_route_centers.sql',
           '0017_osm_route_cache.sql',
           '0018_mobile_auth_codes.sql',
+          '0019_activity_steps.sql',
         ].map((file) => readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8')),
       )
     ).join(';');

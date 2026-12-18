@@ -35,6 +35,8 @@ export interface Activity {
   occurredAt: string;
   duration: number;
   distance: number | null;
+  /** Step count, recorded for walking activities only. */
+  steps?: number | null;
   notes: string;
   visibility: Visibility;
   source: 'web' | 'agent';

@@ -388,6 +388,7 @@ describe('Worker with real D1 storage', () => {
         '0010_activity_routes.sql',
         '0011_route_centers.sql',
         '0017_osm_route_cache.sql',
+        '0019_activity_steps.sql',
       ].map((file) => readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8')),
     );
     for (const migration of migrations.slice(0, 3)) {
@@ -535,6 +536,80 @@ describe('Worker with real D1 storage', () => {
     ).json<{ activities: unknown[] }>();
     expect(own.activities).toHaveLength(1);
     expect(other.activities).toHaveLength(0);
+  });
+
+  it('stores step counts for walking activities and drops them for other sports', async () => {
+    const walking = { ...activity, title: 'Lunch walk', sport: 'Walking', steps: 3842 };
+    const created = await request('/api/activities', 'POST', walking, alice);
+    expect(created.status).toBe(201);
+    const { id } = await created.json<{ id: string }>();
+    const running = await request(
+      '/api/activities',
+      'POST',
+      { ...activity, title: 'Step run', steps: 5000 },
+      alice,
+    );
+    expect(running.status).toBe(201);
+    const { id: runId } = await running.json<{ id: string }>();
+    const own = await (
+      await request('/api/bootstrap', 'GET', undefined, alice)
+    ).json<{ activities: { id: string; steps?: number | null }[] }>();
+    expect(own.activities.find((item) => item.id === id)?.steps).toBe(3842);
+    expect(own.activities.find((item) => item.id === runId)?.steps).toBeNull();
+    for (const steps of [3.5, -1, 1_000_001, '3842'])
+      expect((await request('/api/activities', 'POST', { ...walking, steps }, alice)).status).toBe(
+        400,
+      );
+    await db.prepare('DELETE FROM activities WHERE id IN (?, ?)').bind(id, runId).run();
+  });
+
+  it('keeps idempotency hashes from before step counts existed', async () => {
+    const idempotencyKey = 'legacy-without-steps';
+    const walking = { ...activity, sport: 'Walking' };
+    const payloadHash = hash(
+      JSON.stringify({
+        title: walking.title,
+        sport: walking.sport,
+        occurredAt: walking.occurredAt,
+        duration: walking.duration,
+        distance: walking.distance,
+        notes: walking.notes,
+        visibility: walking.visibility,
+      }),
+    );
+    await db
+      .prepare(
+        'INSERT INTO activities (id, user_id, title, sport, occurred_at, duration, distance, notes, visibility, source, idempotency_key, payload_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .bind(
+        'legacy-activity',
+        'alice',
+        walking.title,
+        walking.sport,
+        walking.occurredAt,
+        walking.duration,
+        walking.distance,
+        walking.notes,
+        walking.visibility,
+        'web',
+        idempotencyKey,
+        payloadHash,
+      )
+      .run();
+    const headers = { 'Idempotency-Key': idempotencyKey };
+    const replay = await request('/api/activities', 'POST', walking, alice, undefined, headers);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ id: 'legacy-activity' });
+    const changed = await request(
+      '/api/activities',
+      'POST',
+      { ...walking, steps: 3842 },
+      alice,
+      undefined,
+      headers,
+    );
+    expect(changed.status).toBe(409);
+    await db.prepare('DELETE FROM activities WHERE id = ?').bind('legacy-activity').run();
   });
 
   it('returns more than 100 visible profile activities without exposing private ones', async () => {

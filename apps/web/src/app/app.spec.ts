@@ -113,6 +113,11 @@ describe('App', () => {
     expect(html.querySelector('h1')?.textContent).toContain('Your people.');
     expect(html.textContent).toContain('YOU’RE EXPLORING A PREVIEW');
     expect(html.querySelectorAll('.activity-card')).toHaveLength(4);
+    const walkingCard = [...html.querySelectorAll('.activity-card')].find((card) =>
+      card.textContent?.includes('A little headspace'),
+    );
+    expect(walkingCard?.textContent).toContain('3,842 steps');
+    expect(walkingCard?.textContent).not.toContain('Distance');
     expect(html.querySelector('.tabs')?.getAttribute('role')).toBe('group');
     expect(html.querySelector('.week-chart')?.getAttribute('role')).toBe('img');
     expect(html.querySelector('.week-chart')?.getAttribute('aria-label')).toContain('Monday');
@@ -1149,6 +1154,36 @@ describe('App', () => {
     expect(
       fixture.componentInstance.pace({ ...DEMO_ACTIVITIES[0], distance: 1, duration: 5.999 }),
     ).toBe('6:00');
+  });
+
+  it('sends step counts only for walking activities', async () => {
+    HTMLDialogElement.prototype.close = vi.fn();
+    const viewer = { ...DEMO_PROFILE, id: 'me', username: 'me' };
+    const posted: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === '/api/activities' && init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          return Response.json({ id: 'new' }, { status: 201 });
+        }
+        return Response.json({ ...bootstrap, viewer });
+      }),
+    );
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    await fixture.whenStable();
+
+    for (const sport of ['Running', 'Walking'] as const) {
+      app.editor.modal.set('activity');
+      app.editor.activityForm.title = `${sport} with steps`;
+      app.editor.activityForm.sport = sport;
+      app.editor.activityForm.steps = 3842;
+      await app.editor.save();
+    }
+
+    expect(posted[0]).not.toHaveProperty('steps');
+    expect(posted[1]).toHaveProperty('steps', 3842);
   });
 
   it('uploads a prepared photo after logging an activity and shows it in the feed', async () => {

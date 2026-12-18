@@ -1,5 +1,5 @@
 import { ActivityRoute } from './activity-route';
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, input, output } from '@angular/core';
 import { ActivityActions } from './activity-actions';
 import { Icon } from './icon';
@@ -7,7 +7,7 @@ import type { Activity, Profile } from '@devs-who-move/shared-models';
 
 @Component({
   selector: 'app-profile-activities',
-  imports: [ActivityRoute, DatePipe, Icon],
+  imports: [ActivityRoute, DatePipe, DecimalPipe, Icon],
   templateUrl: './profile-activities.html',
   styleUrls: ['./page-layout.css', './profile-activities.css'],
 })

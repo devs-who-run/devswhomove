@@ -65,6 +65,19 @@
     />
   </div>
 </div>
+@if (value().sport === 'Walking') {
+  <label for="steps">Steps <span class="optional">(optional)</span></label>
+  <input
+    id="steps"
+    name="steps"
+    type="number"
+    min="0"
+    max="1000000"
+    step="1"
+    inputmode="numeric"
+    [(ngModel)]="value().steps"
+  />
+}
 <label for="activity-notes">How did it feel?</label>
 <textarea
   id="activity-notes"
