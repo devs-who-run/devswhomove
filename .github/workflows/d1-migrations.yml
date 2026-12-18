@@ -11,15 +11,14 @@ on:
 permissions:
   contents: read
 
-# Never run two migration jobs against the production database at once.
-concurrency:
-  group: d1-migrations-production
-  cancel-in-progress: false
-
 jobs:
   migrate:
     # Manual runs can target any branch; only migrations on main may touch production.
     if: github.ref == 'refs/heads/main'
+    # Never run two migration jobs against the production database at once.
+    concurrency:
+      group: d1-migrations-production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
