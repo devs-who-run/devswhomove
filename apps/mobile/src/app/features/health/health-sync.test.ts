@@ -66,8 +66,12 @@ function fakeHealth(options: { sessions?: HealthExerciseSession[]; grant?: boole
   return module;
 }
 
-async function setup(health: HealthConnectModule | null, onImport?: () => void) {
-  const posts: { source: string; activities: { externalId: string; distance: number | null }[] }[] = [];
+async function setup(
+  health: HealthConnectModule | null,
+  onImport?: () => void,
+  profile: Profile = viewer,
+) {
+  const posts: { source: string; visibility?: string; activities: { externalId: string; distance: number | null }[] }[] = [];
   const fakes = testProviders({
     token: 'dws_t',
     handler: (url, init) => {
@@ -84,7 +88,7 @@ async function setup(health: HealthConnectModule | null, onImport?: () => void) 
     providers: [...fakes.providers, { provide: HEALTH_CONNECT, useValue: health }],
   });
   const session = result.componentRef.injector.get(Session);
-  session.viewer.set(viewer);
+  session.viewer.set(profile);
   const sync = result.componentRef.injector.get(HealthSync);
   await new Promise((resolve) => setTimeout(resolve, 0));
   return { ...fakes, posts, session, sync, user: userEvent.setup() };
@@ -132,6 +136,19 @@ describe('Health Connect sync', () => {
     expect(sent.map((item) => item.externalId).sort()).toEqual(['hc-ride', 'hc-run']);
     expect(sent.find((item) => item.externalId === 'hc-ride')?.distance).toBe(30.5);
     expect(screen.getByRole('button', { name: 'Sync now' })).toBeTruthy();
+    // The test profile is private, so the imports are too.
+    expect(posts.every((post) => post.visibility === 'private')).toBe(true);
+    expect(screen.getByText(/They are private, like your profile/)).toBeTruthy();
+  });
+
+  test('a public profile imports public workouts', async () => {
+    const { posts, user } = await setup(fakeHealth({ sessions: [run] }), undefined, {
+      ...viewer,
+      visibility: 'public',
+    });
+    await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
+    await waitFor(() => expect(screen.getByText(/They are public, like your profile/)).toBeTruthy());
+    expect(posts.map((post) => post.visibility)).toEqual(['public']);
   });
 
   test('a second sync does not send the same workouts again', async () => {

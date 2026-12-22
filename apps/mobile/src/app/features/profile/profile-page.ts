@@ -49,19 +49,20 @@ import {
   selector: 'app-profile-page',
   host: { style: 'flex: 1' },
   template: `
-    <native-header [title]="title()" />
-    @if (own() && session.signedIn()) {
-      <native-header-item type="right">
-        <pressable
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          class="header-button"
-          (press)="openSettings()"
-        >
-          <text class="header-label">Settings</text>
-        </pressable>
-      </native-header-item>
-    }
+    <native-header [title]="title()">
+      @if (own() && session.signedIn()) {
+        <native-header-item type="right">
+          <pressable
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            class="header-button"
+            (press)="openSettings()"
+          >
+            <text class="header-label">Settings</text>
+          </pressable>
+        </native-header-item>
+      }
+    </native-header>
 
     @if (!identifier()) {
       @if (session.signedIn()) {

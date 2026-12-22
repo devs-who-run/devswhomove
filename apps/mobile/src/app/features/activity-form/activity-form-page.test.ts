@@ -6,7 +6,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Activity, Profile } from '@devs-who-move/shared-models';
 import { Session } from '../../core/session.ts';
 import { testProviders, type Handler } from '../../testing/fakes.ts';
-import { ActivityFormPage } from './activity-form-page.ts';
+import { ImagePicker, type NativeImagePicker } from '@ng-native/expo/image-picker';
+import { ActivityFormPage, photoType } from './activity-form-page.ts';
 import {
   dayOffset,
   fromActivity,
@@ -267,6 +268,98 @@ describe('ActivityFormPage', () => {
     expect(await screen.findByText(/Your profile has not loaded yet/)).toBeTruthy();
     expect(api.calls.map((call) => call.url.pathname)).toEqual(['/api/bootstrap']);
     expect(back).not.toHaveBeenCalled();
+  });
+});
+
+describe('activity photos', () => {
+  const picker = (asset: { uri: string; mimeType?: string; fileSize?: number } | null) =>
+    ({
+      launchImageLibraryAsync: async () =>
+        asset ? { canceled: false, assets: [{ width: 1, height: 1, ...asset }] } : { canceled: true, assets: null },
+    }) as unknown as NativeImagePicker;
+  const photo = { uri: 'file:///cache/p.jpg', mimeType: 'image/jpeg', fileSize: 1000 };
+  const photoProviders = (asset = photo) => [{ provide: ImagePicker.SOURCE, useValue: picker(asset) }];
+
+  test('maps picked files to upload types', () => {
+    expect(photoType('image/jpeg', 'x')).toBe('image/jpeg');
+    expect(photoType('image/heic', 'x.heic')).toBeNull();
+    expect(photoType(undefined, 'file:///a/b.PNG')).toBe('image/png');
+    expect(photoType(null, 'file:///a/b.webp?x=1')).toBe('image/webp');
+    expect(photoType(null, 'file:///a/b')).toBeNull();
+  });
+
+  test('logs an activity, then uploads its photo', async () => {
+    const { api, back, user } = await setup({
+      providers: photoProviders(),
+      handler: (url, init) => {
+        if (url.protocol === 'file:') return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+        if (init.method === 'PUT') return Response.json({ photo: '/api/activities/new/photo?v=1' });
+        return Response.json({ id: 'new' }, { status: 201 });
+      },
+    });
+    await user.type(screen.getByLabelText('Title'), 'Run');
+    await user.type(screen.getByLabelText('Moving time in minutes'), '30');
+    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
+    expect(await screen.findByLabelText('Activity photo')).toBeTruthy();
+    await user.press(screen.getByRole('button', { name: 'Log activity' }));
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    const put = api.calls.find((call) => call.init.method === 'PUT')!;
+    expect(put.url.pathname).toBe('/api/activities/new/photo');
+    expect((put.init.headers as Record<string, string>)['Content-Type']).toBe('image/jpeg');
+    expect((put.init.headers as Record<string, string>)['Authorization']).toBe('Bearer dws_t');
+  });
+
+  test('a failed photo upload keeps the activity and retries only the photo', async () => {
+    let fail = true;
+    const { api, back, user } = await setup({
+      providers: photoProviders(),
+      handler: (url, init) => {
+        if (url.protocol === 'file:') return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+        if (init.method === 'PUT')
+          return fail
+            ? Response.json({ error: 'Upload a valid JPEG, PNG or WebP image.' }, { status: 400 })
+            : Response.json({ photo: '/p' });
+        return Response.json({ id: 'new' }, { status: 201 });
+      },
+    });
+    await user.type(screen.getByLabelText('Title'), 'Run');
+    await user.type(screen.getByLabelText('Moving time in minutes'), '30');
+    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
+    await user.press(screen.getByRole('button', { name: 'Log activity' }));
+    expect(await screen.findByText(/Your activity was logged, but the photo did not upload/)).toBeTruthy();
+    expect(back).not.toHaveBeenCalled();
+    fail = false;
+    await user.press(screen.getByRole('button', { name: 'Retry photo upload' }));
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    expect(api.calls.filter((call) => call.init.method === 'POST')).toHaveLength(1);
+  });
+
+  test('refuses a photo over 5 MB', async () => {
+    const { user } = await setup({ providers: photoProviders({ ...photo, fileSize: 6 * 1024 * 1024 }) });
+    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
+    expect(await screen.findByText('That photo is over 5 MB. Choose a smaller one.')).toBeTruthy();
+  });
+
+  test('editing removes the saved photo', async () => {
+    const { api, back, user } = await setup({
+      id: 'a1',
+      providers: photoProviders(),
+      handler: (url, init) => {
+        if (init.method === 'DELETE') return Response.json({ photo: null });
+        if (init.method === 'PATCH') return Response.json({ ok: true });
+        return Response.json({ activity: { ...activity, photo: '/api/activities/a1/photo?v=1' } });
+      },
+    });
+    await user.press(await screen.findByRole('button', { name: 'Remove photo' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    const del = api.calls.find((call) => call.init.method === 'DELETE')!;
+    expect(del.url.pathname).toBe('/api/activities/a1/photo');
+  });
+
+  test('AT Protocol accounts get no photo picker', async () => {
+    await setup({ providers: photoProviders(), viewer: { ...viewer, provider: 'atproto' } });
+    expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull();
   });
 });
 

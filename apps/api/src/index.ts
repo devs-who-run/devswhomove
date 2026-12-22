@@ -3144,7 +3144,10 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       const items = data['activities'];
       if (!Array.isArray(items) || items.length < 1 || items.length > MAX_IMPORT_BATCH)
         throw new HttpError(400, `Provide between 1 and ${MAX_IMPORT_BATCH} activities.`);
-      const results = await importActivities(env.DB, actor.user.id, source, items);
+      const visibility = data['visibility'] ?? 'private';
+      if (visibility !== 'public' && visibility !== 'private')
+        throw new HttpError(400, 'Visibility must be public or private.');
+      const results = await importActivities(env.DB, actor.user.id, source, items, { visibility });
       return json({ ...importSummary(results), results });
     }
     if (url.pathname === '/api/strava' && method === 'GET') {

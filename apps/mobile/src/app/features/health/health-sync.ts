@@ -36,10 +36,14 @@ interface ImportResponse {
 
 const DAY_MS = 86_400_000;
 
+/** Imported workouts are as visible as the profile they land on: public only for a public one. */
+export const importVisibility = (viewer: { visibility?: string }): 'public' | 'private' =>
+  viewer.visibility === 'public' ? 'public' : 'private';
+
 /**
  * Imports workouts from Health Connect, where Samsung Health, Garmin Connect, Fitbit and most
  * fitness band apps write them, through the same `POST /api/imports` the web app's file import
- * uses. Imports stay private and carry no route or health samples, and the API keeps one copy of a
+ * uses. Imports take the profile's visibility and carry no route or health samples, and the API keeps one copy of a
  * workout that also arrives from Strava or a file.
  */
 @Injectable({ providedIn: 'root' })
@@ -188,6 +192,7 @@ export class HealthSync {
           if (!current()) return;
           const response = await this.api.post<ImportResponse>('/api/imports', {
             source,
+            visibility: importVisibility(this.session.viewer() ?? viewer),
             activities: batch.map((entry) => entry.item),
           });
           if (!current()) return;
@@ -209,7 +214,9 @@ export class HealthSync {
       this.message.set(
         imported === 0
           ? 'No new workouts in Health Connect.'
-          : `Imported ${imported} ${imported === 1 ? 'workout' : 'workouts'}. Imports stay private.`,
+          : `Imported ${imported} ${imported === 1 ? 'workout' : 'workouts'}. ${
+              importVisibility(viewer) === 'public' ? 'They are public, like your profile.' : 'They are private, like your profile.'
+            }`,
       );
     } catch (error) {
       if (current()) this.error.set(errorMessage(error));

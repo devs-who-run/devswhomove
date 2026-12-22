@@ -12,6 +12,7 @@ import {
 } from '@angular/forms/signals';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   Switch,
@@ -19,6 +20,7 @@ import {
   TextInput,
   View,
 } from '@ng-native/components';
+import { ImagePicker, type PickerOptions } from '@ng-native/expo/image-picker';
 import { NativeHeader, NativeNavigation, injectPageFocused } from '@ng-native/router';
 import { SPORTS, type Activity, type Sport } from '@devs-who-move/shared-models';
 import { Api, errorMessage } from '../../core/api.ts';
@@ -41,12 +43,16 @@ import {
  * Log an activity (`activities/new`) or change one (`activities/:id/edit`).
  *
  * The Worker's `PATCH /api/activities/:id` changes visibility and nothing else, so editing shows
- * the activity as logged, read-only, with the visibility switch the one thing that saves.
+ * the activity as logged, read-only, with the visibility switch and the photo the things that save.
+ *
+ * One photo per activity, as the web app and `PUT /api/activities/:id/photo` take it. A new
+ * activity's photo is uploaded once the activity exists. AT Protocol accounts have none.
  */
 @Component({
   imports: [
     ActivityIndicator,
     FormField,
+    Image,
     NativeHeader,
     Pressable,
     ScrollView,
@@ -235,6 +241,31 @@ import {
             }
           }
 
+          @if (photosSupported()) {
+            <text class="label">Photo (optional)</text>
+            @if (photoPreview(); as preview) {
+              <image
+                class="photo"
+                resizeMode="cover"
+                accessibilityLabel="Activity photo"
+                [source]="preview"
+              />
+              <view class="row">
+                <pressable accessibilityRole="button" class="chip" [disabled]="saving()" (press)="pickPhoto()">
+                  <text class="chip-label">Change photo</text>
+                </pressable>
+                <pressable accessibilityRole="button" class="chip" [disabled]="saving()" (press)="clearPhoto()">
+                  <text class="chip-label danger">Remove photo</text>
+                </pressable>
+              </view>
+            } @else {
+              <pressable accessibilityRole="button" accessibilityLabel="Add a photo" class="photo-picker" [disabled]="saving()" (press)="pickPhoto()">
+                <text class="chip-label">Add a photo</text>
+                <text class="muted">JPEG, PNG or WebP, up to 5 MB.</text>
+              </pressable>
+            }
+          }
+
           @if (error()) {
             <text class="error" accessibilityRole="alert">{{ error() }}</text>
           }
@@ -248,7 +279,7 @@ import {
             @if (saving()) {
               <activity-indicator class="spinner-on-brand" />
             } @else {
-              <text class="button-label">{{ editing() ? 'Save changes' : 'Log activity' }}</text>
+              <text class="button-label">{{ createdId() ? 'Retry photo upload' : editing() ? 'Save changes' : 'Log activity' }}</text>
             }
           </pressable>
         </view>
@@ -266,6 +297,7 @@ export class ActivityFormPage {
   protected readonly session = inject(Session);
   private readonly appState = inject(AppState);
   private readonly focused = injectPageFocused();
+  private readonly picker = inject(ImagePicker);
 
   protected readonly sports = SPORTS;
   protected readonly limits = LIMITS;
@@ -282,6 +314,28 @@ export class ActivityFormPage {
   protected readonly saving = signal(false);
   /** The activity being edited, once loaded. */
   protected readonly activity = signal<Activity | null>(null);
+  /** A photo picked here and not yet uploaded. */
+  protected readonly pickedPhoto = signal<PickedPhoto | null>(null);
+  /** The saved photo was removed here; deleted on save. */
+  protected readonly photoRemoved = signal(false);
+  /** A new activity that was logged while its photo failed to upload. */
+  protected readonly createdId = signal<string | null>(null);
+
+  protected readonly photosSupported = computed(
+    () => !this.atproto() && this.picker.available(),
+  );
+  /** What the photo slot shows: the one just picked, else the saved one, with the bearer token. */
+  protected readonly photoPreview = computed(() => {
+    const picked = this.pickedPhoto();
+    if (picked) return { uri: picked.uri };
+    const saved = this.activity()?.photo;
+    if (!saved || this.photoRemoved()) return null;
+    const token = this.session.token();
+    return {
+      uri: this.api.url(saved),
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    };
+  });
 
   /** The current day as the shortcuts see it; moved on at midnight, on resume and on press. */
   private readonly clock = signal(new Date());
@@ -386,6 +440,50 @@ export class ActivityFormPage {
     this.f.date().value.set(dayOffset(daysAgo));
   }
 
+  protected async pickPhoto(): Promise<void> {
+    if (this.saving()) return;
+    this.error.set('');
+    let assets;
+    try {
+      assets = await this.picker.pick({
+        mediaTypes: ['images'],
+        quality: 0.8,
+        // iOS hands HEIC over as JPEG, which the API takes. A string, so tests need no native enum.
+        preferredAssetRepresentationMode:
+          'compatible' as PickerOptions['preferredAssetRepresentationMode'],
+      });
+    } catch {
+      this.error.set('Could not open your photos. Please try again.');
+      return;
+    }
+    const [asset] = assets;
+    if (!asset) return;
+    const type = photoType(asset.mimeType, asset.uri);
+    if (!type) {
+      this.error.set('Choose a JPEG, PNG or WebP photo.');
+      return;
+    }
+    if (asset.fileSize && asset.fileSize > MAX_PHOTO_BYTES) {
+      this.error.set('That photo is over 5 MB. Choose a smaller one.');
+      return;
+    }
+    this.pickedPhoto.set({ uri: asset.uri, type });
+  }
+
+  protected clearPhoto(): void {
+    if (this.saving()) return;
+    this.pickedPhoto.set(null);
+    if (this.activity()?.photo) this.photoRemoved.set(true);
+  }
+
+  /** Upload the picked photo, or delete the removed one, for the activity with this id. */
+  private async savePhoto(id: string): Promise<void> {
+    const path = `/api/activities/${encodeURIComponent(id)}/photo`;
+    const picked = this.pickedPhoto();
+    if (picked) await this.api.putFile(path, picked.uri, picked.type);
+    else if (this.photoRemoved()) await this.api.delete(path);
+  }
+
   protected readonly showDistance = computed(() => hasDistance(this.model().sport));
 
   protected readonly ownActivity = computed(() => {
@@ -413,14 +511,27 @@ export class ActivityFormPage {
   protected async save(): Promise<void> {
     if (this.saving()) return;
     this.error.set('');
+    const created = this.createdId();
+    if (created) {
+      await this.run(async () => {
+        try {
+          await this.savePhoto(created);
+        } catch (error) {
+          this.error.set(`Your activity was logged, but the photo did not upload: ${errorMessage(error)}`);
+          throw new PhotoUploadFailed();
+        }
+      });
+      return;
+    }
     const id = this.id();
     if (id) {
       if (!this.activity()) return;
-      await this.run(() =>
-        this.api.patch(`/api/activities/${encodeURIComponent(id)}`, {
+      await this.run(async () => {
+        await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, {
           visibility: this.model().public ? 'public' : 'private',
-        }),
-      );
+        });
+        await this.savePhoto(id);
+      });
       return;
     }
     // The disclosure rule depends on the account's provider, which a token read back from storage
@@ -439,7 +550,22 @@ export class ActivityFormPage {
       }
     }
     await submit(this.f, async () => {
-      await this.run(() => this.api.post<{ id: string }>('/api/activities', toPayload(this.model())));
+      await this.run(async () => {
+        const created = await this.api.post<{ id: string }>(
+          '/api/activities',
+          toPayload(this.model()),
+        );
+        if (!this.pickedPhoto()) return;
+        try {
+          await this.savePhoto(created.id);
+        } catch (error) {
+          // The activity is logged; only the photo failed. Remember it, so pressing again retries
+          // the photo rather than logging the activity a second time.
+          this.createdId.set(created.id);
+          this.error.set(`Your activity was logged, but the photo did not upload: ${errorMessage(error)}`);
+          throw new PhotoUploadFailed();
+        }
+      });
       return undefined;
     });
   }
@@ -450,9 +576,35 @@ export class ActivityFormPage {
       await work();
       this.navigation.back();
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (!(error instanceof PhotoUploadFailed)) this.error.set(errorMessage(error));
     } finally {
       this.saving.set(false);
     }
   }
+}
+
+interface PickedPhoto {
+  uri: string;
+  type: PhotoType;
+}
+
+type PhotoType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+/** The API's own limit, `MAX_PHOTO_BYTES`. */
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/** Thrown after a new activity's photo fails, once the error is shown and the edit screen opened. */
+class PhotoUploadFailed extends Error {}
+
+/** The upload type for a picked photo, from its MIME type or else its file name; null if unsupported. */
+export function photoType(mimeType: string | null | undefined, uri: string): PhotoType | null {
+  const mime = mimeType?.toLowerCase();
+  if (mime === 'image/jpeg' || mime === 'image/jpg') return 'image/jpeg';
+  if (mime === 'image/png' || mime === 'image/webp') return mime;
+  if (mime) return null;
+  const extension = /\.([a-z0-9]+)(?:[?#].*)?$/i.exec(uri)?.[1]?.toLowerCase();
+  if (extension === 'jpg' || extension === 'jpeg') return 'image/jpeg';
+  if (extension === 'png') return 'image/png';
+  if (extension === 'webp') return 'image/webp';
+  return null;
 }

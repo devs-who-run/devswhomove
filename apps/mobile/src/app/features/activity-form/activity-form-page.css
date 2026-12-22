@@ -142,3 +142,25 @@
   color: var(--danger);
   font-size: 14px;
 }
+.photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  background-color: var(--surface-soft);
+}
+.photo-picker {
+  align-items: center;
+  gap: 4px;
+  padding: 20px;
+  border-width: 1px;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  border-radius: 16px;
+  background-color: var(--surface);
+}
+.photo-picker:disabled {
+  opacity: 0.6;
+}
+.danger {
+  color: var(--danger);
+}

@@ -216,6 +216,29 @@ describe('Activity imports and Strava sync', () => {
     expect(listed.activities[0].importSource).toBe('garmin');
   });
 
+  it('imports as public when asked, and refuses an unknown visibility', async () => {
+    const shared = await request(
+      '/api/imports',
+      'POST',
+      { source: 'file', visibility: 'public', activities: [run()] },
+      sessions.alice,
+    );
+    expect(await shared.json()).toMatchObject({ imported: 1 });
+    const stored = await db
+      .prepare('SELECT visibility FROM activities WHERE user_id = ?')
+      .bind('alice')
+      .all();
+    expect(stored.results).toEqual([{ visibility: 'public' }]);
+
+    const unknown = await request(
+      '/api/imports',
+      'POST',
+      { source: 'file', visibility: 'friends', activities: [run({ occurredAt: '2026-03-05T12:00:00.000Z' })] },
+      sessions.alice,
+    );
+    expect(unknown.status).toBe(400);
+  });
+
   it('rejects the strava source, oversized batches and signed-out imports', async () => {
     const strava = await request(
       '/api/imports',
