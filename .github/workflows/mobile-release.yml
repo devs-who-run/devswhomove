@@ -1,0 +1,80 @@
+name: Mobile release
+
+# Builds the Android app on EAS and submits it to Google Play.
+#
+# Runs when you push a tag like `mobile-v1.0.1`, or by hand from the Actions tab.
+# The build runs on Expo's servers; with auto-submit, EAS uploads the bundle to the
+# Play Console track set in apps/mobile/eas.json (submit.production) once it finishes.
+#
+# Needs one repository secret: EXPO_TOKEN (expo.dev > Account settings > Access tokens).
+# The Google Play service account key must be stored on EAS
+# (`eas credentials -p android` > Google Service Account), not in this repository.
+
+on:
+  push:
+    tags:
+      - 'mobile-v*'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: EAS build profile
+        type: choice
+        options:
+          - production
+          - preview
+        default: production
+      submit:
+        description: Submit to Google Play when the build finishes (production only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      PROFILE: ${{ inputs.profile || 'production' }}
+      SUBMIT: ${{ github.event_name == 'push' || inputs.submit }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Check for EXPO_TOKEN
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add an EXPO_TOKEN repository secret (expo.dev > Account settings > Access tokens)."
+            exit 1
+          fi
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and test the mobile app
+        run: pnpm nx run-many -t typecheck test -p mobile
+
+      - name: Build on EAS
+        working-directory: apps/mobile
+        run: |
+          args=(--platform android --profile "$PROFILE" --non-interactive --no-wait)
+          if [ "$SUBMIT" = "true" ] && [ "$PROFILE" = "production" ]; then
+            args+=(--auto-submit)
+          fi
+          eas build "${args[@]}"
