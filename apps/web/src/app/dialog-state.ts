@@ -6,6 +6,7 @@ import type { Page } from './app-topbar';
 import { conferenceLink } from './conference-link';
 import { localDate } from './date';
 import type {
+  Activity,
   Club,
   ClubDetail,
   Profile,
@@ -45,6 +46,8 @@ export class DialogState {
   private photoRequest = 0;
   readonly publicDisclosure = signal(false);
   readonly editingEvent = signal<string | null>(null);
+  /** The activity the activity dialog is editing; null when it logs a new one. */
+  readonly editingActivity = signal<Activity | null>(null);
   preparePhoto = preparePhoto;
   private editingClubId: string | null = null;
 
@@ -120,6 +123,7 @@ export class DialogState {
     this.publicDisclosure.set(false);
     if (modal === 'activity') {
       this.activityForm = this.emptyActivity();
+      this.editingActivity.set(null);
       if (this.context.viewer()?.provider === 'atproto') this.activityForm.visibility = 'public';
       this.removePhoto();
       this.routeImport.reset();
@@ -226,7 +230,10 @@ export class DialogState {
     this.context.saving.set(true);
     this.context.error.set('');
     try {
-      if (this.modal() === 'activity') {
+      const editingActivity = this.editingActivity();
+      if (this.modal() === 'activity' && editingActivity) {
+        await this.updateActivity(editingActivity);
+      } else if (this.modal() === 'activity') {
         const { steps, ...activityForm } = this.activityForm;
         const { id } = await this.api<{ id: string }>('/api/activities', 'POST', {
           ...activityForm,
@@ -309,6 +316,43 @@ export class DialogState {
     } finally {
       this.context.saving.set(false);
     }
+  }
+
+  /** Open the activity dialog filled in with an activity of the viewer's, to change it. */
+  editActivity(activity: Activity): void {
+    this.openModal('activity');
+    if (this.modal() !== 'activity') return;
+    this.editingActivity.set(activity);
+    this.activityForm = {
+      title: activity.title,
+      sport: activity.sport,
+      occurredAt: localDate(new Date(activity.occurredAt)),
+      duration: activity.duration,
+      distance: activity.distance,
+      steps: activity.steps ?? null,
+      notes: activity.notes,
+      visibility: activity.visibility,
+    };
+  }
+
+  /** Save the activity dialog's changes, then the photo if one was chosen. */
+  private async updateActivity(activity: Activity): Promise<void> {
+    const { steps, ...activityForm } = this.activityForm;
+    await this.api(`/api/activities/${encodeURIComponent(activity.id)}`, 'PATCH', {
+      ...activityForm,
+      steps: activityForm.sport === 'Walking' ? steps : null,
+      occurredAt: new Date(activityForm.occurredAt).toISOString(),
+    });
+    const photo = this.photo();
+    if (photo) {
+      try {
+        await this.uploadPhoto(activity.id, photo);
+      } catch (error) {
+        this.context.notice.set(`Activity updated, but the photo didn’t upload: ${this.message(error)}`);
+        return;
+      }
+    }
+    this.context.notice.set('Activity updated.');
   }
 
   editEvent(event: SportEvent): void {

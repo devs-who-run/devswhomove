@@ -134,6 +134,27 @@ input {
 .profile-activity-actions > .text-button {
   font-size: 12px;
 }
+.photo-action {
+  position: relative;
+  cursor: pointer;
+}
+.photo-action.disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.photo-action:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+/* The label is the button; the file input stays focusable for keyboards and screen readers. */
+.photo-action-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
 .profile-activity-photo {
   display: block;
   width: 100%;

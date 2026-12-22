@@ -39,6 +39,7 @@ export class AppDialog {
   readonly saving = input(false);
   readonly error = input('');
   readonly editingEvent = input<string | null>(null);
+  readonly editingActivity = input(false);
   readonly activityForm = input.required<ActivityFormValue>();
   readonly eventForm = input.required<EventFormValue>();
   readonly clubForm = input.required<ClubFormValue>();

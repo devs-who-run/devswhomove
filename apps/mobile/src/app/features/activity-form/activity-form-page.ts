@@ -42,8 +42,9 @@ import {
 /**
  * Log an activity (`activities/new`) or change one (`activities/:id/edit`).
  *
- * The Worker's `PATCH /api/activities/:id` changes visibility and nothing else, so editing shows
- * the activity as logged, read-only, with the visibility switch and the photo the things that save.
+ * Editing here shows the activity as logged, read-only, with the visibility switch and the photo
+ * the things that save. The Worker's `PATCH /api/activities/:id` can change the details too, as the
+ * web app's edit does; this screen does not offer that yet.
  *
  * One photo per activity, as the web app and `PUT /api/activities/:id/photo` take it. A new
  * activity's photo is uploaded once the activity exists. AT Protocol accounts have none.

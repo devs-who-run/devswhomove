@@ -736,6 +736,55 @@ describe('Worker with real D1 storage', () => {
     await request(`/api/activities/${foreignId}`, 'DELETE', undefined, bob);
   });
 
+  it('lets the owner edit an activity’s details, and only the fields sent', async () => {
+    const created = await request(
+      '/api/activities',
+      'POST',
+      {
+        title: 'Lunch walk',
+        sport: 'Walking',
+        occurredAt: '2026-03-01T12:00:00.000Z',
+        duration: 30,
+        distance: 2.5,
+        steps: 4000,
+        notes: 'Sunny',
+      },
+      alice,
+    );
+    const { id } = await created.json<{ id: string }>();
+
+    const edited = await request(
+      `/api/activities/${id}`,
+      'PATCH',
+      { title: 'Lunch run', sport: 'Running', duration: 25, distance: 5 },
+      alice,
+    );
+    expect(edited.status).toBe(200);
+    const { activity } = await (
+      await request(`/api/activities/${id}`, 'GET', undefined, alice)
+    ).json<{ activity: Record<string, unknown> }>();
+    expect(activity).toMatchObject({
+      title: 'Lunch run',
+      sport: 'Running',
+      duration: 25,
+      distance: 5,
+      notes: 'Sunny',
+      occurredAt: '2026-03-01T12:00:00.000Z',
+      visibility: 'private',
+    });
+    // Steps are only kept for walks.
+    expect(activity['steps'] ?? null).toBeNull();
+
+    expect(
+      (await request(`/api/activities/${id}`, 'PATCH', { duration: 0 }, alice)).status,
+    ).toBe(400);
+    expect((await request(`/api/activities/${id}`, 'PATCH', {}, alice)).status).toBe(400);
+    expect(
+      (await request(`/api/activities/${id}`, 'PATCH', { title: 'Mine now' }, bob)).status,
+    ).toBe(404);
+    await request(`/api/activities/${id}`, 'DELETE', undefined, alice);
+  });
+
   it('shows public activities only while their owner’s profile is public', async () => {
     expect(
       (await request(`/api/activities/${activityId}`, 'PATCH', { visibility: 'public' }, alice))

@@ -260,6 +260,7 @@
                 [remote]="!!remoteProfile()"
                 [saving]="saving()"
                 (logActivity)="editor.openModal('activity')"
+                (editActivity)="editor.editActivity($event)"
               />
             </section>
             <section
@@ -358,6 +359,7 @@
   [saving]="saving()"
   [error]="error()"
   [editingEvent]="editor.editingEvent()"
+  [editingActivity]="!!editor.editingActivity()"
   [activityForm]="editor.activityForm"
   [eventForm]="editor.eventForm"
   [clubForm]="editor.clubForm"

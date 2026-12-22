@@ -20,4 +20,6 @@ export class ProfileActivities {
   readonly remote = input(false);
   readonly saving = input(false);
   readonly logActivity = output<void>();
+  /** An activity of the viewer's to change, in the activity dialog. */
+  readonly editActivity = output<Activity>();
 }

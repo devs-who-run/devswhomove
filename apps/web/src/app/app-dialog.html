@@ -7,7 +7,9 @@
           modal() === 'atproto-login'
             ? 'Connect with AT Protocol.'
             : modal() === 'activity'
-              ? 'A little progress, logged.'
+              ? editingActivity()
+                ? 'Fine-tune your session.'
+                : 'A little progress, logged.'
               : modal() === 'event'
                 ? editingEvent()
                   ? 'Fine-tune your event.'
@@ -66,7 +68,7 @@
         [profileHidden]="profileHidden()"
         [photoPreview]="photoPreview()"
         [photoBusy]="photoBusy()"
-        [routeImport]="routeImport()"
+        [routeImport]="editingActivity() ? null : routeImport()"
         [saving]="saving()"
         [(publicDisclosure)]="publicDisclosure"
         (choosePhoto)="choosePhoto.emit($event)"
@@ -196,7 +198,9 @@
             : saving()
               ? 'Saving…'
               : modal() === 'activity'
-                ? 'Save my session'
+                ? editingActivity()
+                  ? 'Save changes'
+                  : 'Save my session'
                 : modal() === 'event'
                   ? editingEvent()
                     ? 'Save changes'

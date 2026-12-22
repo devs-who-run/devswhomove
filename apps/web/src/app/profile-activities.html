@@ -103,6 +103,16 @@
     </div>
     @if (activity.userId === viewer()?.id) {
       <div class="profile-activity-actions">
+        @if (viewer()?.provider !== 'atproto' && activity.importSource !== 'strava') {
+          <button
+            class="text-button"
+            [attr.aria-label]="'Edit ' + activity.title"
+            (click)="editActivity.emit(activity)"
+            [disabled]="saving()"
+          >
+            Edit
+          </button>
+        }
         @if (viewer()?.provider !== 'atproto') {
           <button
             class="text-button"
@@ -113,6 +123,26 @@
               activity.visibility
             }}
           </button>
+          <label class="text-button photo-action" [class.disabled]="saving()">
+            <input
+              class="photo-action-input"
+              type="file"
+              accept="image/*"
+              [attr.aria-label]="(activity.photo ? 'Change the photo of ' : 'Add a photo to ') + activity.title"
+              [disabled]="saving()"
+              (change)="actions().setPhoto(activity, $event)"
+            />
+            {{ activity.photo ? 'Change photo' : 'Add photo' }}
+          </label>
+          @if (activity.photo) {
+            <button
+              class="text-button"
+              (click)="actions().removePhoto(activity)"
+              [disabled]="saving()"
+            >
+              Remove photo
+            </button>
+          }
         }
         <button
           class="text-button danger"
