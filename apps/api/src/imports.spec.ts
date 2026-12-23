@@ -216,6 +216,56 @@ describe('Activity imports and Strava sync', () => {
     expect(listed.activities[0].importSource).toBe('garmin');
   });
 
+  it('imports as public when asked, and refuses an unknown visibility', async () => {
+    const setProfile = (visibility: string) =>
+      db.prepare('UPDATE users SET visibility = ? WHERE id = ?').bind(visibility, 'alice').run();
+    await setProfile('public');
+    const shared = await request(
+      '/api/imports',
+      'POST',
+      { source: 'file', visibility: 'public', activities: [run()] },
+      sessions.alice,
+    );
+    expect(await shared.json()).toMatchObject({ imported: 1, visibility: 'public' });
+    const stored = await db
+      .prepare('SELECT visibility FROM activities WHERE user_id = ?')
+      .bind('alice')
+      .all();
+    expect(stored.results).toEqual([{ visibility: 'public' }]);
+
+    const unknown = await request(
+      '/api/imports',
+      'POST',
+      { source: 'file', visibility: 'friends', activities: [run({ occurredAt: '2026-03-05T12:00:00.000Z' })] },
+      sessions.alice,
+    );
+    expect(unknown.status).toBe(400);
+
+    const explicitNull = await request(
+      '/api/imports',
+      'POST',
+      { source: 'file', visibility: null, activities: [run({ occurredAt: '2026-03-06T12:00:00.000Z' })] },
+      sessions.alice,
+    );
+    expect(explicitNull.status).toBe(400);
+
+    // A public request from a client that has not seen the profile go private stays private.
+    await setProfile('private');
+    const stale = await request(
+      '/api/imports',
+      'POST',
+      { source: 'file', visibility: 'public', activities: [run({ occurredAt: '2026-03-07T12:00:00.000Z' })] },
+      sessions.alice,
+    );
+    const staleBody = (await stale.json()) as { results: { id: string }[] };
+    expect(staleBody).toMatchObject({ imported: 1, visibility: 'private' });
+    const staleStored = await db
+      .prepare('SELECT visibility FROM activities WHERE id = ?')
+      .bind(staleBody.results[0]!.id)
+      .first<string>('visibility');
+    expect(staleStored).toBe('private');
+  });
+
   it('rejects the strava source, oversized batches and signed-out imports', async () => {
     const strava = await request(
       '/api/imports',

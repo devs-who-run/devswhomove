@@ -77,6 +77,47 @@ export class Api {
   delete<T>(path: string, body?: unknown): Promise<T> {
     return this.request<T>(path, { method: 'DELETE', body });
   }
+
+  /**
+   * PUT a local file's bytes as the request body, as `PUT /api/activities/:id/photo` takes a photo.
+   * `fileUri` is what a picker returns (`file://...`), read through the same fetch. A file over
+   * `maxBytes` is refused before anything is sent: a picker does not always report a size.
+   */
+  async putFile<T>(
+    path: string,
+    fileUri: string,
+    contentType: string,
+    maxBytes = Infinity,
+  ): Promise<T> {
+    let bytes: Blob;
+    try {
+      bytes = await (await this.fetcher(fileUri)).blob();
+    } catch {
+      throw new ApiError('Could not read that photo. Please pick it again.', 0);
+    }
+    if (bytes.size > maxBytes)
+      throw new ApiError(
+        `That photo is over ${Math.round(maxBytes / (1024 * 1024))} MB. Choose a smaller one.`,
+        413,
+      );
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': contentType,
+    };
+    const token = this.session.token();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    let response: Response;
+    try {
+      response = await this.fetcher(this.url(path), { method: 'PUT', headers, body: bytes });
+    } catch {
+      throw new ApiError('Could not reach DevsWhoMove. Check your connection.', 0);
+    }
+    if (response.status === 401 && token && this.session.token() === token) this.session.clear();
+    const result = (await response.json().catch(() => ({}))) as T & { error?: string };
+    if (!response.ok)
+      throw new ApiError(result.error || 'The upload failed. Please try again.', response.status);
+    return result;
+  }
 }
 
 /** A message to show for any thrown value. */

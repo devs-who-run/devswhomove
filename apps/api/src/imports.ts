@@ -29,6 +29,8 @@ export interface ImportOptions {
    * connection was removed or replaced in the meantime, atomically with each write.
    */
   connection?: { athleteId: number; createdAt: string };
+  /** Who can see the imported activities. Private unless the caller asks otherwise. */
+  visibility?: 'public' | 'private';
 }
 
 async function sha256(value: string): Promise<string> {
@@ -39,7 +41,7 @@ async function sha256(value: string): Promise<string> {
 /**
  * Store imported activity summaries for a GitHub account.
  *
- * Imports are always private, carry no notes or GPS data, and are de-duplicated both by the
+ * Imports are private unless the caller asks for public, carry no notes or GPS data, and are de-duplicated both by the
  * provider's own ID and by a same-sport activity that starts within two minutes, so importing
  * the same run from Garmin, Apple Health and Strava keeps only the first copy. A whole page is
  * one D1 batch, which counts as a single query toward D1's per-invocation limit; every guard is
@@ -185,7 +187,11 @@ export async function importActivities(
           `INSERT INTO activities
           (id, user_id, title, sport, occurred_at, duration, distance, notes, visibility, source,
             payload_hash, import_source, external_id, fetched_at)
-          SELECT ?, ?, ?, ?, ?, ?, ?, '', 'private', 'web', ?, ?, ?, ?
+          SELECT ?, ?, ?, ?, ?, ?, ?, '',
+            -- Public only while the profile still is, read as the row goes in.
+            CASE WHEN ? = 'public' AND (SELECT visibility FROM users WHERE id = ?) = 'public'
+              THEN 'public' ELSE 'private' END,
+            'web', ?, ?, ?, ?
           WHERE NOT EXISTS (
             SELECT 1 FROM activities WHERE user_id = ? AND sport = ?
             AND occurred_at BETWEEN ? AND ?
@@ -200,6 +206,8 @@ export async function importActivities(
           entry.occurredAt,
           entry.duration,
           entry.distance,
+          options.visibility ?? 'private',
+          userId,
           await sha256(JSON.stringify(entry)),
           source,
           externalId,

@@ -927,6 +927,71 @@ async function saveActivity(
   return { id, status: 201 };
 }
 
+/** The fields `PATCH /api/activities/:id` can change on a GitHub account's activity. */
+const EDITABLE_ACTIVITY_FIELDS = [
+  'title',
+  'sport',
+  'occurredAt',
+  'duration',
+  'distance',
+  'steps',
+  'notes',
+] as const;
+
+/**
+ * Validate an activity edit: its visibility, its details, or both. Only the fields sent change.
+ * Strava imports are refreshed from Strava, so only their visibility can change here.
+ */
+async function activityChanges(
+  env: Env,
+  userId: string,
+  activityId: string,
+  data: Record<string, unknown>,
+): Promise<{ columns: string[]; values: unknown[]; readSport: Sport | null }> {
+  const columns: string[] = [];
+  const values: unknown[] = [];
+  const editsDetails = EDITABLE_ACTIVITY_FIELDS.some((field) => field in data);
+  if (!editsDetails && !('visibility' in data))
+    throw new HttpError(400, 'Send the activity fields to change.');
+  if ('visibility' in data) {
+    const nextVisibility = visibility(data['visibility']);
+    await assertNotStravaPublish(env, userId, [activityId], nextVisibility);
+    columns.push('visibility');
+    values.push(nextVisibility);
+  }
+  if (!editsDetails) return { columns, values, readSport: null };
+
+  const current = await env.DB.prepare(
+    'SELECT sport, steps, import_source AS importSource FROM activities WHERE id = ? AND user_id = ?',
+  )
+    .bind(activityId, userId)
+    .first<{ sport: Sport; steps: number | null; importSource: string | null }>();
+  if (!current) throw new HttpError(404, 'Activity not found.');
+  if (current.importSource === 'strava')
+    throw new HttpError(400, 'Activities imported from Strava are updated from Strava.');
+
+  const set = (column: string, value: unknown) => {
+    columns.push(column);
+    values.push(value);
+  };
+  const nextSport = 'sport' in data ? sport(data['sport']) : current.sport;
+  if ('title' in data) set('title', text(data['title'], 'Title', 100));
+  if ('sport' in data) set('sport', nextSport);
+  if ('occurredAt' in data) set('occurred_at', date(data['occurredAt'], false));
+  if ('duration' in data)
+    set('duration', number(data['duration'], 'Duration in minutes', 1, 1440));
+  if ('distance' in data)
+    set(
+      'distance',
+      data['distance'] == null ? null : number(data['distance'], 'Distance in km', 0, 2000),
+    );
+  if ('notes' in data) set('notes', text(data['notes'] ?? '', 'Notes', 2000, false));
+  // Steps belong to walks: a change of sport away from walking drops them.
+  if ('steps' in data || 'sport' in data)
+    set('steps', steps('steps' in data ? data['steps'] : current.steps, nextSport));
+  return { columns, values, readSport: current.sport };
+}
+
 const STRAVA_PRIVATE_MESSAGE =
   'Strava’s API terms only allow showing Strava data to the athlete who owns it, so activities imported from Strava stay private.';
 
@@ -3144,8 +3209,27 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       const items = data['activities'];
       if (!Array.isArray(items) || items.length < 1 || items.length > MAX_IMPORT_BATCH)
         throw new HttpError(400, `Provide between 1 and ${MAX_IMPORT_BATCH} activities.`);
-      const results = await importActivities(env.DB, actor.user.id, source, items);
-      return json({ ...importSummary(results), results });
+      // Only a missing field defaults; an explicit null is refused like any other bad value.
+      const requested = data['visibility'] === undefined ? 'private' : data['visibility'];
+      if (requested !== 'public' && requested !== 'private')
+        throw new HttpError(400, 'Visibility must be public or private.');
+      // Public only while the profile is: the insert checks the profile as each row goes in, so a
+      // switch to private during the import cannot leave public rows that reappear when the
+      // profile is reopened.
+      const results = await importActivities(env.DB, actor.user.id, source, items, {
+        visibility: requested,
+      });
+      // The visibility applied, so a client can tell this API honoured the one it asked for.
+      const first = results.find((result) => result.status === 'imported');
+      const applied =
+        first && 'id' in first
+          ? await env.DB.prepare('SELECT visibility FROM activities WHERE id = ?')
+              .bind(first.id)
+              .first<string>('visibility')
+          : requested === 'public' && actor.user.visibility === 'public'
+            ? 'public'
+            : 'private';
+      return json({ ...importSummary(results), results, visibility: applied ?? 'private' });
     }
     if (url.pathname === '/api/strava' && method === 'GET') {
       const actor = requireIdentity(auth, undefined, true);
@@ -3349,14 +3433,31 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
           throw new HttpError(404, 'Activity not found.');
       } else {
         const data = await body(request);
-        const nextVisibility = visibility(data['visibility']);
-        await assertNotStravaPublish(env, identity.user.id, [activityId], nextVisibility);
+        const changes = await activityChanges(env, identity.user.id, activityId, data);
+        // A details edit is checked against the sport it read, so steps computed for a walk are
+        // never written onto an activity another request has just made a run.
+        const sportGuard = changes.readSport === null ? '' : ' AND sport = ?';
         const result = await env.DB.prepare(
-          'UPDATE activities SET visibility = ? WHERE id = ? AND user_id = ?',
+          `UPDATE activities SET ${changes.columns.map((column) => `${column} = ?`).join(', ')}
+          WHERE id = ? AND user_id = ?${sportGuard}`,
         )
-          .bind(nextVisibility, activityId, identity.user.id)
+          .bind(
+            ...changes.values,
+            activityId,
+            identity.user.id,
+            ...(changes.readSport === null ? [] : [changes.readSport]),
+          )
           .run();
-        if (!result.meta.changes) throw new HttpError(404, 'Activity not found.');
+        if (!result.meta.changes) {
+          const exists =
+            changes.readSport !== null &&
+            (await env.DB.prepare('SELECT 1 AS found FROM activities WHERE id = ? AND user_id = ?')
+              .bind(activityId, identity.user.id)
+              .first());
+          // Gone, or deleted since it was read: 404. Still there with another sport: a conflict.
+          if (!exists) throw new HttpError(404, 'Activity not found.');
+          throw new HttpError(409, 'This activity changed while you were editing. Reload and try again.');
+        }
       }
       return json({ ok: true });
     }

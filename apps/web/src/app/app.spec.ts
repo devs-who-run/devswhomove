@@ -713,6 +713,107 @@ describe('App', () => {
     expect(progressPanel.querySelectorAll(':scope > .progress-detail')).toHaveLength(1);
   });
 
+  it('edits an own activity from the profile and offers to add a photo', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    HTMLDialogElement.prototype.close = vi.fn();
+    const viewer = { ...DEMO_PROFILE, id: 'me', username: 'me', provider: 'github' as const };
+    const activity = {
+      ...DEMO_ACTIVITIES[0],
+      id: 'mine',
+      userId: 'me',
+      title: 'Morning run',
+      photo: undefined,
+      importSource: undefined,
+    };
+    const calls: { path: string; init?: RequestInit }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        calls.push({ path, init });
+        if (init?.method === 'PATCH') return Response.json({ ok: true });
+        return (
+          insightsResponse(path) ??
+          (path === '/api/bootstrap'
+            ? Response.json({ ...bootstrap, viewer, activities: [activity] })
+            : Response.json({ profile: viewer, activities: [activity] }))
+        );
+      }),
+    );
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    await TestBed.inject(Router).navigateByUrl('/profile');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const html = fixture.nativeElement as HTMLElement;
+    expect(html.querySelector('[aria-label="Add a photo to Morning run"]')).not.toBeNull();
+
+    html.querySelector<HTMLButtonElement>('[aria-label="Edit Morning run"]')!.click();
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    expect(app.editor.modal()).toBe('activity');
+    expect(app.editor.activityForm.title).toBe('Morning run');
+    expect(html.querySelector('#modal-title')?.textContent).toContain('Fine-tune your session.');
+
+    app.editor.activityForm.title = 'Evening run';
+    await app.editor.save();
+    const patch = calls.find((call) => call.init?.method === 'PATCH')!;
+    expect(patch.path).toBe('/api/activities/mine');
+    // Only what changed is sent: the time keeps its exact instant, the visibility is left alone.
+    expect(JSON.parse(String(patch.init!.body))).toEqual({ title: 'Evening run' });
+    expect(calls.some((call) => call.init?.method === 'POST')).toBe(false);
+    expect(app.notice()).toBe('Activity updated.');
+  });
+
+  it('keeps the photo of a failed publish, and a retry only publishes', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    HTMLDialogElement.prototype.close = vi.fn();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const viewer = { ...DEMO_PROFILE, id: 'me', username: 'me', provider: 'github' as const };
+    const activity = {
+      ...DEMO_ACTIVITIES[0],
+      id: 'mine',
+      userId: 'me',
+      title: 'Morning run',
+      visibility: 'private' as const,
+      photo: undefined,
+      importSource: undefined,
+    };
+    let patches = 0;
+    const writes: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (init?.method && init.method !== 'GET') writes.push(init.method);
+        if (init?.method === 'PUT') return Response.json({ photo: '/p' });
+        if (init?.method === 'PATCH')
+          return ++patches === 1
+            ? Response.json({ error: 'Try later.' }, { status: 503 })
+            : Response.json({ ok: true });
+        return (
+          insightsResponse(path) ??
+          (path === '/api/bootstrap'
+            ? Response.json({ ...bootstrap, viewer, activities: [activity] })
+            : Response.json({ profile: viewer, activities: [activity] }))
+        );
+      }),
+    );
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const app = fixture.componentInstance;
+    app.editor.editActivity(activity);
+    app.editor.activityForm.visibility = 'public';
+    app.editor.photo.set(new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }));
+    await app.editor.save();
+    expect(app.error()).toBe(
+      'The photo was added, but nothing else was saved, so the activity is still private: Try later.',
+    );
+    expect(writes).toEqual(['PUT', 'PATCH']);
+
+    await app.editor.save();
+    expect(writes).toEqual(['PUT', 'PATCH', 'PATCH']);
+    expect(app.notice()).toBe('Activity updated.');
+  });
+
   it('loads all profile activities and filters the calendar by year independently of the list month', async () => {
     const viewer = { ...DEMO_PROFILE, id: 'me', username: 'me' };
     const activities = Array.from({ length: 102 }, (_, index) => ({

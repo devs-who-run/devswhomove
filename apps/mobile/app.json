@@ -60,6 +60,14 @@
           }
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "DevsWhoMove lets you add a photo from your library to an activity.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       "./plugins/with-health-connect-privacy",
       "react-native-health-connect",
       [

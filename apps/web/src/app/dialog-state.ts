@@ -6,6 +6,7 @@ import type { Page } from './app-topbar';
 import { conferenceLink } from './conference-link';
 import { localDate } from './date';
 import type {
+  Activity,
   Club,
   ClubDetail,
   Profile,
@@ -18,6 +19,7 @@ import { RouteImport } from './route-import';
 
 interface DialogContext {
   viewer: () => Profile | null;
+  profileHidden: () => boolean;
   page: () => Page;
   clubs: () => Club[];
   clubDetail: () => ClubDetail | null;
@@ -45,6 +47,12 @@ export class DialogState {
   private photoRequest = 0;
   readonly publicDisclosure = signal(false);
   readonly editingEvent = signal<string | null>(null);
+  /** The activity the activity dialog is editing; null when it logs a new one. */
+  readonly editingActivity = signal<Activity | null>(null);
+  /** A photo went up for a publish that then failed: the profile reloads on close to show it. */
+  private photoKept = false;
+  /** The activity dialog's values as an edit opened, to send only what changed. */
+  private editingActivityForm = this.emptyActivity();
   preparePhoto = preparePhoto;
   private editingClubId: string | null = null;
 
@@ -119,7 +127,9 @@ export class DialogState {
     this.context.notice.set('');
     this.publicDisclosure.set(false);
     if (modal === 'activity') {
+      this.photoKept = false;
       this.activityForm = this.emptyActivity();
+      this.editingActivity.set(null);
       if (this.context.viewer()?.provider === 'atproto') this.activityForm.visibility = 'public';
       this.removePhoto();
       this.routeImport.reset();
@@ -159,6 +169,11 @@ export class DialogState {
 
   closeModal(): void {
     if (this.context.saving()) return;
+    if (this.photoKept) {
+      // The profile shows the kept photo, with its Remove photo button.
+      this.photoKept = false;
+      void this.context.load();
+    }
     this.context.close();
     this.modal.set(null);
     this.photoRequest++;
@@ -226,7 +241,10 @@ export class DialogState {
     this.context.saving.set(true);
     this.context.error.set('');
     try {
-      if (this.modal() === 'activity') {
+      const editingActivity = this.editingActivity();
+      if (this.modal() === 'activity' && editingActivity) {
+        await this.updateActivity(editingActivity);
+      } else if (this.modal() === 'activity') {
         const { steps, ...activityForm } = this.activityForm;
         const { id } = await this.api<{ id: string }>('/api/activities', 'POST', {
           ...activityForm,
@@ -309,6 +327,85 @@ export class DialogState {
     } finally {
       this.context.saving.set(false);
     }
+  }
+
+  /** Open the activity dialog filled in with an activity of the viewer's, to change it. */
+  editActivity(activity: Activity): void {
+    this.openModal('activity');
+    if (this.modal() !== 'activity') return;
+    this.editingActivity.set(activity);
+    this.activityForm = this.editingActivityForm = {
+      title: activity.title,
+      sport: activity.sport,
+      occurredAt: localDate(new Date(activity.occurredAt)),
+      duration: activity.duration,
+      distance: activity.distance,
+      steps: activity.steps ?? null,
+      notes: activity.notes,
+      visibility: activity.visibility,
+    };
+    this.activityForm = { ...this.editingActivityForm };
+  }
+
+  /**
+   * Save the activity dialog's changes, then the photo if one was chosen. Only the fields changed
+   * here are sent, so an unchanged time keeps its exact instant and an unchanged visibility never
+   * overwrites one changed elsewhere since the dialog opened.
+   */
+  private async updateActivity(activity: Activity): Promise<void> {
+    const form = this.activityForm;
+    const opened = this.editingActivityForm;
+    const changes: Record<string, unknown> = {};
+    if (form.title !== opened.title) changes['title'] = form.title;
+    if (form.sport !== opened.sport) changes['sport'] = form.sport;
+    if (form.occurredAt !== opened.occurredAt)
+      changes['occurredAt'] = new Date(form.occurredAt).toISOString();
+    if (form.duration !== opened.duration) changes['duration'] = form.duration;
+    if (form.distance !== opened.distance) changes['distance'] = form.distance;
+    if (form.notes !== opened.notes) changes['notes'] = form.notes;
+    if (form.sport !== opened.sport || form.steps !== opened.steps)
+      changes['steps'] = form.sport === 'Walking' ? form.steps : null;
+    const publishing = form.visibility === 'public' && opened.visibility !== 'public';
+    if (form.visibility !== opened.visibility) changes['visibility'] = form.visibility;
+    if (
+      publishing &&
+      !window.confirm(
+        this.context.profileHidden()
+          ? 'Make this activity public? Your profile is private, so it stays hidden until you make your profile public.'
+          : 'Make this activity public? It will appear in the community feed.',
+      )
+    )
+      throw new Error('Nothing was saved. Set the activity back to private, or confirm to share it.');
+
+    const photo = this.photo();
+    // A new photo goes up before the activity is published, so it is never public half-saved.
+    // If the publish then fails, the photo stays on the still-private activity, as the owner chose
+    // it for this activity: nothing is deleted on a guess about what the server did.
+    const staged = !!photo && publishing;
+    if (staged) {
+      await this.uploadPhoto(activity.id, photo);
+      this.photoKept = true;
+      this.removePhoto();
+    }
+    if (Object.keys(changes).length) {
+      try {
+        await this.api(`/api/activities/${encodeURIComponent(activity.id)}`, 'PATCH', changes);
+      } catch (error) {
+        if (!staged) throw error;
+        throw new Error(
+          `The photo was added, but nothing else was saved, so the activity is still private: ${this.message(error)}`,
+        );
+      }
+    }
+    if (photo && !publishing) {
+      try {
+        await this.uploadPhoto(activity.id, photo);
+      } catch (error) {
+        this.context.notice.set(`Activity updated, but the photo didn’t upload: ${this.message(error)}`);
+        return;
+      }
+    }
+    this.context.notice.set('Activity updated.');
   }
 
   editEvent(event: SportEvent): void {

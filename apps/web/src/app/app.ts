@@ -227,6 +227,7 @@ export class App {
   }
 
   readonly editor = new DialogState({
+    profileHidden: () => this.profileHidden(),
     viewer: () => this.viewer(),
     page: () => this.page(),
     clubs: () => this.clubs(),

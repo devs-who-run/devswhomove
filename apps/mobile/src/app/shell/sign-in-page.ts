@@ -84,7 +84,10 @@ export class SignInPage {
     this.error.set('');
     try {
       const result = await this.session.signIn(provider, this.handle());
-      if (result.status === 'signed-in') await this.navigation.back();
+      // Land on the profile tab with nothing under it. A back would depend on what is under the
+      // sign-in screen, and on Android the `devswhomove://auth` redirect can also arrive as a deep
+      // link, so the stack is not always the one sign-in was opened from.
+      if (result.status === 'signed-in') await this.navigation.reset(['/me']);
       else if (result.status === 'error') this.error.set(result.message);
     } finally {
       this.busy.set(null);

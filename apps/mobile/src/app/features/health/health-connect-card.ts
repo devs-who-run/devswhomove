@@ -18,7 +18,8 @@ const PLAY_STORE =
       <text class="muted">
         Import workouts from Samsung Health, Garmin Connect, Fitbit and other fitness bands. Only
         each workout's sport, title, start time, duration, distance and Health Connect record ID
-        are sent. Imports stay private.
+        are sent. New imports follow your profile: public if your profile is public, otherwise
+        private. You can change each one later.
       </text>
 
       @if (atproto()) {
