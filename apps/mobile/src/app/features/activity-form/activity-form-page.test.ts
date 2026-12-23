@@ -458,6 +458,36 @@ describe('activity photos', () => {
     expect(back).not.toHaveBeenCalled();
   });
 
+  test('says so when the photo for a failed publish cannot be taken back, and removes it next', async () => {
+    let deletes = 0;
+    const { api, back, user } = await setup({
+      id: 'a1',
+      providers: photoProviders(),
+      handler: (url, init) => {
+        if (url.protocol === 'file:') return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+        if (init.method === 'PUT') return Response.json({ photo: '/p' });
+        if (init.method === 'PATCH')
+          return deletes ? Response.json({ ok: true }) : Response.json({ error: 'Try later.' }, { status: 503 });
+        if (init.method === 'DELETE')
+          return ++deletes === 1
+            ? Response.json({ error: 'Offline.' }, { status: 503 })
+            : Response.json({ photo: null });
+        return Response.json({ activity });
+      },
+    });
+    await screen.findByDisplayValue('Morning loop');
+    await user.press(screen.getByRole('switch', { name: 'Public' }));
+    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/couldn't be taken back off/)).toBeTruthy();
+    // Removing the photo and saving deletes it before publishing.
+    await user.press(screen.getByRole('button', { name: 'Remove photo' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    const writes = api.calls.filter((call) => call.init.method && call.init.method !== 'GET').map((call) => call.init.method);
+    expect(writes).toEqual(['PUT', 'PATCH', 'DELETE', 'DELETE', 'PATCH']);
+  });
+
   test('after a save whose photo failed, setting a field back is still sent', async () => {
     let uploads = 0;
     const { api, back, user } = await setup({

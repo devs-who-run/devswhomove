@@ -49,6 +49,8 @@ export class DialogState {
   readonly editingEvent = signal<string | null>(null);
   /** The activity the activity dialog is editing; null when it logs a new one. */
   readonly editingActivity = signal<Activity | null>(null);
+  /** A photo uploaded for a publish that failed, which could not be taken back off. */
+  private strandedPhoto = false;
   /** The activity dialog's values as an edit opened, to send only what changed. */
   private editingActivityForm = this.emptyActivity();
   preparePhoto = preparePhoto;
@@ -125,6 +127,7 @@ export class DialogState {
     this.context.notice.set('');
     this.publicDisclosure.set(false);
     if (modal === 'activity') {
+      this.strandedPhoto = false;
       this.activityForm = this.emptyActivity();
       this.editingActivity.set(null);
       if (this.context.viewer()?.provider === 'atproto') this.activityForm.visibility = 'public';
@@ -166,6 +169,11 @@ export class DialogState {
 
   closeModal(): void {
     if (this.context.saving()) return;
+    if (this.strandedPhoto) {
+      // Closing leaves the photo where the profile shows it, with its Remove photo button.
+      this.strandedPhoto = false;
+      void this.context.load();
+    }
     this.context.close();
     this.modal.set(null);
     this.photoRequest++;
@@ -371,6 +379,13 @@ export class DialogState {
 
     const photo = this.photo();
     // A new photo goes up before the activity is published, so it is never public half-saved.
+    const photoPath = `/api/activities/${encodeURIComponent(activity.id)}/photo`;
+    // A photo left behind by a failed publish that could not be taken back, and since removed
+    // here: it goes before anything else, above all before a publish.
+    if (this.strandedPhoto && !photo) {
+      await this.api(photoPath, 'DELETE');
+      this.strandedPhoto = false;
+    }
     const staged = !!photo && publishing;
     if (staged) await this.uploadPhoto(activity.id, photo);
     if (Object.keys(changes).length) {
@@ -380,13 +395,18 @@ export class DialogState {
         // The photo went up only to be published with the activity: take it back off, so it is
         // not left on the activity for a later publish the owner did not approve. The dialog keeps
         // it, so saving again uploads it again.
-        if (staged)
-          await this.api(`/api/activities/${encodeURIComponent(activity.id)}/photo`, 'DELETE').catch(
-            () => undefined,
-          );
+        if (staged) {
+          try {
+            await this.api(photoPath, 'DELETE');
+          } catch {
+            this.strandedPhoto = true;
+            throw new Error(`Nothing was saved, and the photo uploaded for it couldn’t be taken back off, so it is still on this activity. Remove it before you make the activity public.`);
+          }
+        }
         throw error;
       }
     }
+    this.strandedPhoto = false;
     if (photo && !publishing) {
       try {
         await this.uploadPhoto(activity.id, photo);

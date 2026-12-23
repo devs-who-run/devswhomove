@@ -764,6 +764,60 @@ describe('App', () => {
     expect(app.notice()).toBe('Activity updated.');
   });
 
+  it('says so when a failed publish leaves its photo, and removes it before the next save', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    HTMLDialogElement.prototype.close = vi.fn();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const viewer = { ...DEMO_PROFILE, id: 'me', username: 'me', provider: 'github' as const };
+    const activity = {
+      ...DEMO_ACTIVITIES[0],
+      id: 'mine',
+      userId: 'me',
+      title: 'Morning run',
+      visibility: 'private' as const,
+      photo: undefined,
+      importSource: undefined,
+    };
+    let patches = 0;
+    let deletes = 0;
+    const writes: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (init?.method && init.method !== 'GET') writes.push(init.method);
+        if (init?.method === 'PUT') return Response.json({ photo: '/p' });
+        if (init?.method === 'PATCH')
+          return ++patches === 1
+            ? Response.json({ error: 'Try later.' }, { status: 503 })
+            : Response.json({ ok: true });
+        if (init?.method === 'DELETE')
+          return ++deletes === 1
+            ? Response.json({ error: 'Offline.' }, { status: 503 })
+            : Response.json({ photo: null });
+        return (
+          insightsResponse(path) ??
+          (path === '/api/bootstrap'
+            ? Response.json({ ...bootstrap, viewer, activities: [activity] })
+            : Response.json({ profile: viewer, activities: [activity] }))
+        );
+      }),
+    );
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const app = fixture.componentInstance;
+    app.editor.editActivity(activity);
+    app.editor.activityForm.visibility = 'public';
+    app.editor.photo.set(new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }));
+    await app.editor.save();
+    expect(app.error()).toContain('couldn’t be taken back off');
+    expect(writes).toEqual(['PUT', 'PATCH', 'DELETE']);
+
+    app.editor.removePhoto();
+    await app.editor.save();
+    expect(writes).toEqual(['PUT', 'PATCH', 'DELETE', 'DELETE', 'PATCH']);
+    expect(app.notice()).toBe('Activity updated.');
+  });
+
   it('loads all profile activities and filters the calendar by year independently of the list month', async () => {
     const viewer = { ...DEMO_PROFILE, id: 'me', username: 'me' };
     const activities = Array.from({ length: 102 }, (_, index) => ({

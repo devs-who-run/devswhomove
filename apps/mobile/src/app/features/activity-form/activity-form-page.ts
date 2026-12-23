@@ -578,10 +578,14 @@ export class ActivityFormPage {
             } catch (error) {
               // The photo went up only to be published with the activity: take it back off, so
               // it is not left on the activity for a later publish the owner did not approve.
-              if (staged)
-                await this.api
-                  .delete(`/api/activities/${encodeURIComponent(id)}/photo`)
-                  .catch(() => undefined);
+              if (staged) {
+                try {
+                  await this.api.delete(`/api/activities/${encodeURIComponent(id)}/photo`);
+                } catch {
+                  // Said plainly: Remove photo, then saving, deletes it before anything else.
+                  throw new Error(`Nothing was saved, and the photo uploaded for it couldn't be taken back off, so it is still on this activity. Remove it before you make the activity public.`);
+                }
+              }
               throw error;
             }
             // Saved: what is saved now is the baseline, so a retry of the photo alone, or a field
