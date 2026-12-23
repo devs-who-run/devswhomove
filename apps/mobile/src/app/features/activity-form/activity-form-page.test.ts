@@ -436,30 +436,8 @@ describe('activity photos', () => {
     expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull();
   });
 
-  test('a failed publish takes back the photo uploaded for it', async () => {
-    const { api, back, user } = await setup({
-      id: 'a1',
-      providers: photoProviders(),
-      handler: (url, init) => {
-        if (url.protocol === 'file:') return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
-        if (init.method === 'PUT') return Response.json({ photo: '/p' });
-        if (init.method === 'PATCH') return Response.json({ error: 'Try later.' }, { status: 503 });
-        if (init.method === 'DELETE') return Response.json({ photo: null });
-        return Response.json({ activity });
-      },
-    });
-    await screen.findByDisplayValue('Morning loop');
-    await user.press(screen.getByRole('switch', { name: 'Public' }));
-    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
-    await user.press(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('Try later.')).toBeTruthy();
-    const methods = api.calls.filter((call) => call.url.pathname.startsWith('/api/')).map((call) => call.init.method ?? 'GET');
-    expect(methods).toEqual(['GET', 'PUT', 'PATCH', 'DELETE']);
-    expect(back).not.toHaveBeenCalled();
-  });
-
-  test('says so when the photo for a failed publish cannot be taken back, and removes it next', async () => {
-    let deletes = 0;
+  test('a failed publish keeps the photo saved for it, and a retry only publishes', async () => {
+    let patches = 0;
     const { api, back, user } = await setup({
       id: 'a1',
       providers: photoProviders(),
@@ -467,11 +445,7 @@ describe('activity photos', () => {
         if (url.protocol === 'file:') return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
         if (init.method === 'PUT') return Response.json({ photo: '/p' });
         if (init.method === 'PATCH')
-          return deletes ? Response.json({ ok: true }) : Response.json({ error: 'Try later.' }, { status: 503 });
-        if (init.method === 'DELETE')
-          return ++deletes === 1
-            ? Response.json({ error: 'Offline.' }, { status: 503 })
-            : Response.json({ photo: null });
+          return ++patches === 1 ? Response.json({ error: 'Try later.' }, { status: 503 }) : Response.json({ ok: true });
         return Response.json({ activity });
       },
     });
@@ -479,13 +453,13 @@ describe('activity photos', () => {
     await user.press(screen.getByRole('switch', { name: 'Public' }));
     await user.press(screen.getByRole('button', { name: 'Add a photo' }));
     await user.press(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText(/couldn't be taken back off/)).toBeTruthy();
-    // Removing the photo and saving deletes it before publishing.
-    await user.press(screen.getByRole('button', { name: 'Remove photo' }));
+    expect(await screen.findByText(/The photo was saved, but nothing else was.*Try later\./)).toBeTruthy();
+    expect(back).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Remove photo' })).toBeTruthy();
     await user.press(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(back).toHaveBeenCalled());
     const writes = api.calls.filter((call) => call.init.method && call.init.method !== 'GET').map((call) => call.init.method);
-    expect(writes).toEqual(['PUT', 'PATCH', 'DELETE', 'DELETE', 'PATCH']);
+    expect(writes).toEqual(['PUT', 'PATCH', 'PATCH']);
   });
 
   test('after a save whose photo failed, setting a field back is still sent', async () => {

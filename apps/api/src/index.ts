@@ -3213,12 +3213,23 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       const requested = data['visibility'] === undefined ? 'private' : data['visibility'];
       if (requested !== 'public' && requested !== 'private')
         throw new HttpError(400, 'Visibility must be public or private.');
-      // Public only while the profile is: a client's cached setting cannot outlive a switch to
-      // private and leave public rows that reappear when the profile is reopened.
-      const visibility = requested === 'public' && actor.user.visibility === 'public' ? 'public' : 'private';
-      const results = await importActivities(env.DB, actor.user.id, source, items, { visibility });
+      // Public only while the profile is: the insert checks the profile as each row goes in, so a
+      // switch to private during the import cannot leave public rows that reappear when the
+      // profile is reopened.
+      const results = await importActivities(env.DB, actor.user.id, source, items, {
+        visibility: requested,
+      });
       // The visibility applied, so a client can tell this API honoured the one it asked for.
-      return json({ ...importSummary(results), results, visibility });
+      const first = results.find((result) => result.status === 'imported');
+      const applied =
+        first && 'id' in first
+          ? await env.DB.prepare('SELECT visibility FROM activities WHERE id = ?')
+              .bind(first.id)
+              .first<string>('visibility')
+          : requested === 'public' && actor.user.visibility === 'public'
+            ? 'public'
+            : 'private';
+      return json({ ...importSummary(results), results, visibility: applied ?? 'private' });
     }
     if (url.pathname === '/api/strava' && method === 'GET') {
       const actor = requireIdentity(auth, undefined, true);

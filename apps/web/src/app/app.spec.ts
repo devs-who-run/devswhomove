@@ -764,7 +764,7 @@ describe('App', () => {
     expect(app.notice()).toBe('Activity updated.');
   });
 
-  it('says so when a failed publish leaves its photo, and removes it before the next save', async () => {
+  it('keeps the photo of a failed publish, and a retry only publishes', async () => {
     HTMLDialogElement.prototype.showModal = vi.fn();
     HTMLDialogElement.prototype.close = vi.fn();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -779,7 +779,6 @@ describe('App', () => {
       importSource: undefined,
     };
     let patches = 0;
-    let deletes = 0;
     const writes: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -790,10 +789,6 @@ describe('App', () => {
           return ++patches === 1
             ? Response.json({ error: 'Try later.' }, { status: 503 })
             : Response.json({ ok: true });
-        if (init?.method === 'DELETE')
-          return ++deletes === 1
-            ? Response.json({ error: 'Offline.' }, { status: 503 })
-            : Response.json({ photo: null });
         return (
           insightsResponse(path) ??
           (path === '/api/bootstrap'
@@ -809,12 +804,13 @@ describe('App', () => {
     app.editor.activityForm.visibility = 'public';
     app.editor.photo.set(new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }));
     await app.editor.save();
-    expect(app.error()).toContain('couldn’t be taken back off');
-    expect(writes).toEqual(['PUT', 'PATCH', 'DELETE']);
+    expect(app.error()).toBe(
+      'The photo was added, but nothing else was saved, so the activity is still private: Try later.',
+    );
+    expect(writes).toEqual(['PUT', 'PATCH']);
 
-    app.editor.removePhoto();
     await app.editor.save();
-    expect(writes).toEqual(['PUT', 'PATCH', 'DELETE', 'DELETE', 'PATCH']);
+    expect(writes).toEqual(['PUT', 'PATCH', 'PATCH']);
     expect(app.notice()).toBe('Activity updated.');
   });
 

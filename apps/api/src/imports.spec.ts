@@ -257,7 +257,13 @@ describe('Activity imports and Strava sync', () => {
       { source: 'file', visibility: 'public', activities: [run({ occurredAt: '2026-03-07T12:00:00.000Z' })] },
       sessions.alice,
     );
-    expect(await stale.json()).toMatchObject({ imported: 1, visibility: 'private' });
+    const staleBody = (await stale.json()) as { results: { id: string }[] };
+    expect(staleBody).toMatchObject({ imported: 1, visibility: 'private' });
+    const staleStored = await db
+      .prepare('SELECT visibility FROM activities WHERE id = ?')
+      .bind(staleBody.results[0]!.id)
+      .first<string>('visibility');
+    expect(staleStored).toBe('private');
   });
 
   it('rejects the strava source, oversized batches and signed-out imports', async () => {

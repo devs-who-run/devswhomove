@@ -511,8 +511,14 @@ export class ActivityFormPage {
     if (!this.photosSupported()) return;
     const path = `/api/activities/${encodeURIComponent(id)}/photo`;
     const picked = this.pickedPhoto();
-    if (picked) await this.api.putFile(path, picked.uri, picked.type, MAX_PHOTO_BYTES);
+    let saved: string | undefined;
+    if (picked) ({ photo: saved } = await this.api.putFile<{ photo: string }>(path, picked.uri, picked.type, MAX_PHOTO_BYTES));
     else if (this.photoRemoved()) await this.api.delete(path);
+    else return;
+    // Saved: the slot now shows what the server holds, so a retry does not send it again.
+    this.pickedPhoto.set(null);
+    this.photoRemoved.set(false);
+    this.activity.update((activity) => (activity ? { ...activity, photo: saved } : activity));
   }
 
   protected readonly showDistance = computed(() => hasDistance(this.model().sport));
@@ -570,23 +576,18 @@ export class ActivityFormPage {
         const publishing = changes.visibility === 'public';
         const submitted = this.model();
         await this.run(async () => {
-          const staged = publishing && !!this.pickedPhoto();
+          // A photo saved for a publish that then fails stays on the still-private activity, as
+          // the owner chose it for it: nothing is deleted on a guess about what the server did.
+          const staged = publishing && (!!this.pickedPhoto() || this.photoRemoved());
           if (publishing) await this.savePhoto(id);
           if (Object.keys(changes).length) {
             try {
               await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, changes);
             } catch (error) {
-              // The photo went up only to be published with the activity: take it back off, so
-              // it is not left on the activity for a later publish the owner did not approve.
-              if (staged) {
-                try {
-                  await this.api.delete(`/api/activities/${encodeURIComponent(id)}/photo`);
-                } catch {
-                  // Said plainly: Remove photo, then saving, deletes it before anything else.
-                  throw new Error(`Nothing was saved, and the photo uploaded for it couldn't be taken back off, so it is still on this activity. Remove it before you make the activity public.`);
-                }
-              }
-              throw error;
+              if (!staged) throw error;
+              throw new Error(
+                `The photo was saved, but nothing else was, so the activity is still private: ${errorMessage(error)}`,
+              );
             }
             // Saved: what is saved now is the baseline, so a retry of the photo alone, or a field
             // set back to its old value, is still sent.

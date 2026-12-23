@@ -187,7 +187,11 @@ export async function importActivities(
           `INSERT INTO activities
           (id, user_id, title, sport, occurred_at, duration, distance, notes, visibility, source,
             payload_hash, import_source, external_id, fetched_at)
-          SELECT ?, ?, ?, ?, ?, ?, ?, '', ?, 'web', ?, ?, ?, ?
+          SELECT ?, ?, ?, ?, ?, ?, ?, '',
+            -- Public only while the profile still is, read as the row goes in.
+            CASE WHEN ? = 'public' AND (SELECT visibility FROM users WHERE id = ?) = 'public'
+              THEN 'public' ELSE 'private' END,
+            'web', ?, ?, ?, ?
           WHERE NOT EXISTS (
             SELECT 1 FROM activities WHERE user_id = ? AND sport = ?
             AND occurred_at BETWEEN ? AND ?
@@ -203,6 +207,7 @@ export async function importActivities(
           entry.duration,
           entry.distance,
           options.visibility ?? 'private',
+          userId,
           await sha256(JSON.stringify(entry)),
           source,
           externalId,
