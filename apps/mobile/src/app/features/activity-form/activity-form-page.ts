@@ -117,8 +117,8 @@ import {
                 accessibilityRole="button"
                 class="chip"
                 [class.selected]="model().sport === sport"
-                [accessibilityState]="{ selected: model().sport === sport, disabled: editing() }"
-                [disabled]="editing() || saving()"
+                [accessibilityState]="{ selected: model().sport === sport, disabled: detailsLocked() }"
+                [disabled]="detailsLocked() || saving()"
                 (press)="chooseSport(sport)"
               >
                 <text class="chip-label" [class.selected-label]="model().sport === sport">{{ sport }}</text>
@@ -127,7 +127,7 @@ import {
           </view>
 
           <text class="label">When did you move?</text>
-          @if (!editing()) {
+          @if (!detailsLocked()) {
             <view class="chips">
               <pressable
                 accessibilityRole="button"
@@ -322,9 +322,19 @@ export class ActivityFormPage {
   /** A new activity that was logged while its photo failed to upload. */
   protected readonly createdId = signal<string | null>(null);
 
-  protected readonly photosSupported = computed(
-    () => !this.atproto() && this.picker.available(),
-  );
+  /**
+   * Photos are for GitHub accounts, so they wait for the profile: a restored session has no
+   * provider until it loads, and an AT Protocol account's upload would be refused.
+   */
+  protected readonly photosSupported = computed(() => {
+    const viewer = this.session.viewer();
+    return !!viewer && viewer.provider !== 'atproto' && this.picker.available();
+  });
+  /**
+   * The activity's details cannot change: when editing, as the edit screen shows them read-only,
+   * and once a new activity was logged but its photo failed, when only the photo is retried.
+   */
+  protected readonly detailsLocked = computed(() => this.editing() || this.createdId() !== null);
   /** What the photo slot shows: the one just picked, else the saved one, with the bearer token. */
   protected readonly photoPreview = computed(() => {
     const picked = this.pickedPhoto();
@@ -344,13 +354,13 @@ export class ActivityFormPage {
   protected readonly yesterday = computed(() => dayOffset(1, this.clock()));
 
   protected readonly f = form(this.model, (path) => {
-    disabled(path.public, () => this.atproto() || this.saving());
-    readonly(path.title, () => this.editing());
-    readonly(path.date, () => this.editing());
-    readonly(path.time, () => this.editing());
-    readonly(path.duration, () => this.editing());
-    readonly(path.distance, () => this.editing());
-    readonly(path.notes, () => this.editing());
+    disabled(path.public, () => this.atproto() || this.saving() || this.createdId() !== null);
+    readonly(path.title, () => this.detailsLocked());
+    readonly(path.date, () => this.detailsLocked());
+    readonly(path.time, () => this.detailsLocked());
+    readonly(path.duration, () => this.detailsLocked());
+    readonly(path.distance, () => this.detailsLocked());
+    readonly(path.notes, () => this.detailsLocked());
 
     required(path.title, { message: 'Give your session a title.' });
     maxLength(path.title, LIMITS.title, {
@@ -430,13 +440,13 @@ export class ActivityFormPage {
   }
 
   protected chooseSport(sport: Sport): void {
-    if (this.editing() || this.saving()) return;
+    if (this.detailsLocked() || this.saving()) return;
     this.f.sport().value.set(sport);
   }
 
   /** Today (0) or yesterday (1), from the clock as it is when pressed. */
   protected chooseDay(daysAgo: number): void {
-    if (this.editing() || this.saving()) return;
+    if (this.detailsLocked() || this.saving()) return;
     this.tick();
     this.f.date().value.set(dayOffset(daysAgo));
   }
@@ -474,14 +484,17 @@ export class ActivityFormPage {
   protected clearPhoto(): void {
     if (this.saving()) return;
     this.pickedPhoto.set(null);
-    if (this.activity()?.photo) this.photoRemoved.set(true);
+    // Recorded even with no saved photo: an upload whose answer was lost may have stored one, and
+    // deleting a photo that is not there is harmless.
+    this.photoRemoved.set(true);
   }
 
   /** Upload the picked photo, or delete the removed one, for the activity with this id. */
   private async savePhoto(id: string): Promise<void> {
+    if (!this.photosSupported()) return;
     const path = `/api/activities/${encodeURIComponent(id)}/photo`;
     const picked = this.pickedPhoto();
-    if (picked) await this.api.putFile(path, picked.uri, picked.type);
+    if (picked) await this.api.putFile(path, picked.uri, picked.type, MAX_PHOTO_BYTES);
     else if (this.photoRemoved()) await this.api.delete(path);
   }
 
@@ -527,11 +540,14 @@ export class ActivityFormPage {
     const id = this.id();
     if (id) {
       if (!this.activity()) return;
+      const visibility = this.model().public ? 'public' : 'private';
+      // Publishing goes last, so a photo removed or replaced in the same save is never public;
+      // making it private goes first, for the same reason.
+      const publishing = visibility === 'public' && this.activity()?.visibility !== 'public';
       await this.run(async () => {
-        await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, {
-          visibility: this.model().public ? 'public' : 'private',
-        });
-        await this.savePhoto(id);
+        if (publishing) await this.savePhoto(id);
+        await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, { visibility });
+        if (!publishing) await this.savePhoto(id);
       });
       return;
     }
@@ -556,7 +572,7 @@ export class ActivityFormPage {
           '/api/activities',
           toPayload(this.model()),
         );
-        if (!this.pickedPhoto()) return;
+        if (!this.pickedPhoto() || !this.photosSupported()) return;
         try {
           await this.savePhoto(created.id);
         } catch (error) {

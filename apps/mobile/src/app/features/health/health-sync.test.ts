@@ -11,7 +11,7 @@ import { Session } from '../../core/session.ts';
 import { testProviders } from '../../testing/fakes.ts';
 import { HealthConnectCard } from './health-connect-card.ts';
 import { pruneSent, sourceFor, toImportItem } from './health-import-model.ts';
-import { HealthSync } from './health-sync.ts';
+import { HealthSync, importMessage } from './health-sync.ts';
 
 const viewer: Profile = {
   id: 'u1',
@@ -81,6 +81,7 @@ async function setup(
       onImport?.();
       return Response.json({
         results: body.activities.map((_, index) => ({ index, status: 'imported' })),
+        visibility: body.visibility,
       });
     },
   });
@@ -95,6 +96,14 @@ async function setup(
 }
 
 describe('Health Connect import model', () => {
+  test('reports the visibility the API applied, and a mix when the profile changed', () => {
+    expect(importMessage({ public: 0, private: 0 })).toBe('No new workouts in Health Connect.');
+    expect(importMessage({ public: 0, private: 3 })).toBe('Imported 3 workouts. They are private.');
+    expect(importMessage({ public: 2, private: 1 })).toBe(
+      'Imported 3 workouts. 2 public and 1 private, as your profile changed during the sync.',
+    );
+  });
+
   test('maps a session to the summary the API stores', () => {
     expect(toImportItem(run, 5.01234)).toEqual({
       title: 'Run',
@@ -138,7 +147,7 @@ describe('Health Connect sync', () => {
     expect(screen.getByRole('button', { name: 'Sync now' })).toBeTruthy();
     // The test profile is private, so the imports are too.
     expect(posts.every((post) => post.visibility === 'private')).toBe(true);
-    expect(screen.getByText(/They are private, like your profile/)).toBeTruthy();
+    expect(screen.getByText('Imported 2 workouts. They are private.')).toBeTruthy();
   });
 
   test('a public profile imports public workouts', async () => {
@@ -147,7 +156,7 @@ describe('Health Connect sync', () => {
       visibility: 'public',
     });
     await user.press(screen.getByRole('button', { name: 'Connect Health Connect' }));
-    await waitFor(() => expect(screen.getByText(/They are public, like your profile/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Imported 1 workout. It is public.')).toBeTruthy());
     expect(posts.map((post) => post.visibility)).toEqual(['public']);
   });
 

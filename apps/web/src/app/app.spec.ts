@@ -758,7 +758,8 @@ describe('App', () => {
     await app.editor.save();
     const patch = calls.find((call) => call.init?.method === 'PATCH')!;
     expect(patch.path).toBe('/api/activities/mine');
-    expect(JSON.parse(String(patch.init!.body))).toMatchObject({ title: 'Evening run' });
+    // Only what changed is sent: the time keeps its exact instant, the visibility is left alone.
+    expect(JSON.parse(String(patch.init!.body))).toEqual({ title: 'Evening run' });
     expect(calls.some((call) => call.init?.method === 'POST')).toBe(false);
     expect(app.notice()).toBe('Activity updated.');
   });

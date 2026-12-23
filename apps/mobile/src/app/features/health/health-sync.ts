@@ -32,9 +32,21 @@ export type HealthAvailability = 'unsupported' | 'unavailable' | 'update-require
 
 interface ImportResponse {
   results: { index: number; status: 'imported' | 'duplicate' | 'invalid' }[];
+  /** The visibility the API applied. An API from before it took one leaves it out: private. */
+  visibility?: 'public' | 'private';
 }
 
 const DAY_MS = 86_400_000;
+
+/** What a finished sync says, by the visibility each imported workout was given. */
+export function importMessage(imported: { public: number; private: number }): string {
+  const total = imported.public + imported.private;
+  if (total === 0) return 'No new workouts in Health Connect.';
+  const count = `Imported ${total} ${total === 1 ? 'workout' : 'workouts'}.`;
+  if (!imported.public) return `${count} ${total === 1 ? 'It is' : 'They are'} private.`;
+  if (!imported.private) return `${count} ${total === 1 ? 'It is' : 'They are'} public.`;
+  return `${count} ${imported.public} public and ${imported.private} private, as your profile changed during the sync.`;
+}
 
 /** Imported workouts are as visible as the profile they land on: public only for a public one. */
 export const importVisibility = (viewer: { visibility?: string }): 'public' | 'private' =>
@@ -185,7 +197,8 @@ export class HealthSync {
         bySource.set(source, [...(bySource.get(source) ?? []), { item, start: session.startTime }]);
       }
 
-      let imported = 0;
+      // Counted per batch from what the API says it applied: the profile can change mid-sync.
+      const imported = { public: 0, private: 0 };
       for (const [source, entries] of bySource) {
         for (const batch of batches(entries)) {
           // Checked before sending: no workouts go to an account that signed out, or after a stop.
@@ -196,11 +209,12 @@ export class HealthSync {
             activities: batch.map((entry) => entry.item),
           });
           if (!current()) return;
+          const applied = response.visibility === 'public' ? 'public' : 'private';
           for (const result of response.results) {
             const entry = batch[result.index];
             if (!entry) continue;
             sent[entry.item.externalId] = entry.start;
-            if (result.status === 'imported') imported++;
+            if (result.status === 'imported') imported[applied]++;
           }
           // Saved per batch, so a failure part-way does not send the same workouts again. Only the
           // sent IDs change: a stop made meanwhile keeps `enabled: false`.
@@ -211,13 +225,7 @@ export class HealthSync {
       if (!current()) return;
       const lastSyncedAt = new Date(now).toISOString();
       this.update(viewer.id, (state) => ({ ...state, sent, lastSyncedAt }));
-      this.message.set(
-        imported === 0
-          ? 'No new workouts in Health Connect.'
-          : `Imported ${imported} ${imported === 1 ? 'workout' : 'workouts'}. ${
-              importVisibility(viewer) === 'public' ? 'They are public, like your profile.' : 'They are private, like your profile.'
-            }`,
-      );
+      this.message.set(importMessage(imported));
     } catch (error) {
       if (current()) this.error.set(errorMessage(error));
     } finally {

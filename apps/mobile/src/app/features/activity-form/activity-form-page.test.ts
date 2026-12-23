@@ -278,7 +278,7 @@ describe('activity photos', () => {
         asset ? { canceled: false, assets: [{ width: 1, height: 1, ...asset }] } : { canceled: true, assets: null },
     }) as unknown as NativeImagePicker;
   const photo = { uri: 'file:///cache/p.jpg', mimeType: 'image/jpeg', fileSize: 1000 };
-  const photoProviders = (asset = photo) => [{ provide: ImagePicker.SOURCE, useValue: picker(asset) }];
+  const photoProviders = (asset: { uri: string; mimeType?: string; fileSize?: number } = photo) => [{ provide: ImagePicker.SOURCE, useValue: picker(asset) }];
 
   test('maps picked files to upload types', () => {
     expect(photoType('image/jpeg', 'x')).toBe('image/jpeg');
@@ -355,6 +355,35 @@ describe('activity photos', () => {
     await waitFor(() => expect(back).toHaveBeenCalled());
     const del = api.calls.find((call) => call.init.method === 'DELETE')!;
     expect(del.url.pathname).toBe('/api/activities/a1/photo');
+  });
+
+  test('a photo with no reported size is checked once read, before any upload', async () => {
+    const { api, user } = await setup({
+      providers: photoProviders({ uri: 'file:///cache/big.jpg', mimeType: 'image/jpeg' }),
+      handler: (url, init) => {
+        if (url.protocol === 'file:') return new Response(new Uint8Array(6 * 1024 * 1024));
+        if (init.method === 'PUT') return Response.json({ photo: '/p' });
+        return Response.json({ id: 'new' }, { status: 201 });
+      },
+    });
+    await user.type(screen.getByLabelText('Title'), 'Run');
+    await user.type(screen.getByLabelText('Moving time in minutes'), '30');
+    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
+    await user.press(screen.getByRole('button', { name: 'Log activity' }));
+    expect(await screen.findByText(/That photo is over 5 MB/)).toBeTruthy();
+    expect(api.calls.some((call) => call.init.method === 'PUT')).toBe(false);
+    // Only the photo can be retried now: the logged activity's details are locked.
+    expect(screen.getByRole('button', { name: 'Retry photo upload' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
+  });
+
+  test('waits for the profile before offering a photo', async () => {
+    await setup({
+      providers: photoProviders(),
+      viewer: null,
+      handler: () => Response.json({ error: 'Offline.' }, { status: 503 }),
+    });
+    expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull();
   });
 
   test('AT Protocol accounts get no photo picker', async () => {

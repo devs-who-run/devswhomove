@@ -947,7 +947,7 @@ async function activityChanges(
   userId: string,
   activityId: string,
   data: Record<string, unknown>,
-): Promise<{ columns: string[]; values: unknown[] }> {
+): Promise<{ columns: string[]; values: unknown[]; readSport: Sport | null }> {
   const columns: string[] = [];
   const values: unknown[] = [];
   const editsDetails = EDITABLE_ACTIVITY_FIELDS.some((field) => field in data);
@@ -959,7 +959,7 @@ async function activityChanges(
     columns.push('visibility');
     values.push(nextVisibility);
   }
-  if (!editsDetails) return { columns, values };
+  if (!editsDetails) return { columns, values, readSport: null };
 
   const current = await env.DB.prepare(
     'SELECT sport, steps, import_source AS importSource FROM activities WHERE id = ? AND user_id = ?',
@@ -989,7 +989,7 @@ async function activityChanges(
   // Steps belong to walks: a change of sport away from walking drops them.
   if ('steps' in data || 'sport' in data)
     set('steps', steps('steps' in data ? data['steps'] : current.steps, nextSport));
-  return { columns, values };
+  return { columns, values, readSport: current.sport };
 }
 
 const STRAVA_PRIVATE_MESSAGE =
@@ -3209,11 +3209,13 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       const items = data['activities'];
       if (!Array.isArray(items) || items.length < 1 || items.length > MAX_IMPORT_BATCH)
         throw new HttpError(400, `Provide between 1 and ${MAX_IMPORT_BATCH} activities.`);
-      const visibility = data['visibility'] ?? 'private';
+      // Only a missing field defaults; an explicit null is refused like any other bad value.
+      const visibility = data['visibility'] === undefined ? 'private' : data['visibility'];
       if (visibility !== 'public' && visibility !== 'private')
         throw new HttpError(400, 'Visibility must be public or private.');
       const results = await importActivities(env.DB, actor.user.id, source, items, { visibility });
-      return json({ ...importSummary(results), results });
+      // The visibility applied, so a client can tell this API honoured the one it asked for.
+      return json({ ...importSummary(results), results, visibility });
     }
     if (url.pathname === '/api/strava' && method === 'GET') {
       const actor = requireIdentity(auth, undefined, true);
@@ -3418,13 +3420,24 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       } else {
         const data = await body(request);
         const changes = await activityChanges(env, identity.user.id, activityId, data);
+        // A details edit is checked against the sport it read, so steps computed for a walk are
+        // never written onto an activity another request has just made a run.
+        const sportGuard = changes.readSport === null ? '' : ' AND sport = ?';
         const result = await env.DB.prepare(
           `UPDATE activities SET ${changes.columns.map((column) => `${column} = ?`).join(', ')}
-          WHERE id = ? AND user_id = ?`,
+          WHERE id = ? AND user_id = ?${sportGuard}`,
         )
-          .bind(...changes.values, activityId, identity.user.id)
+          .bind(
+            ...changes.values,
+            activityId,
+            identity.user.id,
+            ...(changes.readSport === null ? [] : [changes.readSport]),
+          )
           .run();
-        if (!result.meta.changes) throw new HttpError(404, 'Activity not found.');
+        if (!result.meta.changes) {
+          if (changes.readSport === null) throw new HttpError(404, 'Activity not found.');
+          throw new HttpError(409, 'This activity changed while you were editing. Reload and try again.');
+        }
       }
       return json({ ok: true });
     }

@@ -80,15 +80,26 @@ export class Api {
 
   /**
    * PUT a local file's bytes as the request body, as `PUT /api/activities/:id/photo` takes a photo.
-   * `fileUri` is what a picker returns (`file://...`), read through the same fetch.
+   * `fileUri` is what a picker returns (`file://...`), read through the same fetch. A file over
+   * `maxBytes` is refused before anything is sent: a picker does not always report a size.
    */
-  async putFile<T>(path: string, fileUri: string, contentType: string): Promise<T> {
+  async putFile<T>(
+    path: string,
+    fileUri: string,
+    contentType: string,
+    maxBytes = Infinity,
+  ): Promise<T> {
     let bytes: Blob;
     try {
       bytes = await (await this.fetcher(fileUri)).blob();
     } catch {
       throw new ApiError('Could not read that photo. Please pick it again.', 0);
     }
+    if (bytes.size > maxBytes)
+      throw new ApiError(
+        `That photo is over ${Math.round(maxBytes / (1024 * 1024))} MB. Choose a smaller one.`,
+        413,
+      );
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'Content-Type': contentType,
