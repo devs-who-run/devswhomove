@@ -371,9 +371,22 @@ export class DialogState {
 
     const photo = this.photo();
     // A new photo goes up before the activity is published, so it is never public half-saved.
-    if (photo && publishing) await this.uploadPhoto(activity.id, photo);
-    if (Object.keys(changes).length)
-      await this.api(`/api/activities/${encodeURIComponent(activity.id)}`, 'PATCH', changes);
+    const staged = !!photo && publishing;
+    if (staged) await this.uploadPhoto(activity.id, photo);
+    if (Object.keys(changes).length) {
+      try {
+        await this.api(`/api/activities/${encodeURIComponent(activity.id)}`, 'PATCH', changes);
+      } catch (error) {
+        // The photo went up only to be published with the activity: take it back off, so it is
+        // not left on the activity for a later publish the owner did not approve. The dialog keeps
+        // it, so saving again uploads it again.
+        if (staged)
+          await this.api(`/api/activities/${encodeURIComponent(activity.id)}/photo`, 'DELETE').catch(
+            () => undefined,
+          );
+        throw error;
+      }
+    }
     if (photo && !publishing) {
       try {
         await this.uploadPhoto(activity.id, photo);

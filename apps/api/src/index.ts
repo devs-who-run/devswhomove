@@ -3210,9 +3210,12 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       if (!Array.isArray(items) || items.length < 1 || items.length > MAX_IMPORT_BATCH)
         throw new HttpError(400, `Provide between 1 and ${MAX_IMPORT_BATCH} activities.`);
       // Only a missing field defaults; an explicit null is refused like any other bad value.
-      const visibility = data['visibility'] === undefined ? 'private' : data['visibility'];
-      if (visibility !== 'public' && visibility !== 'private')
+      const requested = data['visibility'] === undefined ? 'private' : data['visibility'];
+      if (requested !== 'public' && requested !== 'private')
         throw new HttpError(400, 'Visibility must be public or private.');
+      // Public only while the profile is: a client's cached setting cannot outlive a switch to
+      // private and leave public rows that reappear when the profile is reopened.
+      const visibility = requested === 'public' && actor.user.visibility === 'public' ? 'public' : 'private';
       const results = await importActivities(env.DB, actor.user.id, source, items, { visibility });
       // The visibility applied, so a client can tell this API honoured the one it asked for.
       return json({ ...importSummary(results), results, visibility });
@@ -3435,7 +3438,13 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
           )
           .run();
         if (!result.meta.changes) {
-          if (changes.readSport === null) throw new HttpError(404, 'Activity not found.');
+          const exists =
+            changes.readSport !== null &&
+            (await env.DB.prepare('SELECT 1 AS found FROM activities WHERE id = ? AND user_id = ?')
+              .bind(activityId, identity.user.id)
+              .first());
+          // Gone, or deleted since it was read: 404. Still there with another sport: a conflict.
+          if (!exists) throw new HttpError(404, 'Activity not found.');
           throw new HttpError(409, 'This activity changed while you were editing. Reload and try again.');
         }
       }

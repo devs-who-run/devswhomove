@@ -568,10 +568,26 @@ export class ActivityFormPage {
         // Publishing goes last, so a photo removed or replaced in the same save is never public;
         // making it private goes first, for the same reason.
         const publishing = changes.visibility === 'public';
+        const submitted = this.model();
         await this.run(async () => {
+          const staged = publishing && !!this.pickedPhoto();
           if (publishing) await this.savePhoto(id);
-          if (Object.keys(changes).length)
-            await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, changes);
+          if (Object.keys(changes).length) {
+            try {
+              await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, changes);
+            } catch (error) {
+              // The photo went up only to be published with the activity: take it back off, so
+              // it is not left on the activity for a later publish the owner did not approve.
+              if (staged)
+                await this.api
+                  .delete(`/api/activities/${encodeURIComponent(id)}/photo`)
+                  .catch(() => undefined);
+              throw error;
+            }
+            // Saved: what is saved now is the baseline, so a retry of the photo alone, or a field
+            // set back to its old value, is still sent.
+            this.opened.set(submitted);
+          }
           if (!publishing) await this.savePhoto(id);
         });
         return undefined;

@@ -217,6 +217,9 @@ describe('Activity imports and Strava sync', () => {
   });
 
   it('imports as public when asked, and refuses an unknown visibility', async () => {
+    const setProfile = (visibility: string) =>
+      db.prepare('UPDATE users SET visibility = ? WHERE id = ?').bind(visibility, 'alice').run();
+    await setProfile('public');
     const shared = await request(
       '/api/imports',
       'POST',
@@ -245,6 +248,16 @@ describe('Activity imports and Strava sync', () => {
       sessions.alice,
     );
     expect(explicitNull.status).toBe(400);
+
+    // A public request from a client that has not seen the profile go private stays private.
+    await setProfile('private');
+    const stale = await request(
+      '/api/imports',
+      'POST',
+      { source: 'file', visibility: 'public', activities: [run({ occurredAt: '2026-03-07T12:00:00.000Z' })] },
+      sessions.alice,
+    );
+    expect(await stale.json()).toMatchObject({ imported: 1, visibility: 'private' });
   });
 
   it('rejects the strava source, oversized batches and signed-out imports', async () => {

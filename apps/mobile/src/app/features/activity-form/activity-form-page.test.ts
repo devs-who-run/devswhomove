@@ -436,6 +436,56 @@ describe('activity photos', () => {
     expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull();
   });
 
+  test('a failed publish takes back the photo uploaded for it', async () => {
+    const { api, back, user } = await setup({
+      id: 'a1',
+      providers: photoProviders(),
+      handler: (url, init) => {
+        if (url.protocol === 'file:') return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+        if (init.method === 'PUT') return Response.json({ photo: '/p' });
+        if (init.method === 'PATCH') return Response.json({ error: 'Try later.' }, { status: 503 });
+        if (init.method === 'DELETE') return Response.json({ photo: null });
+        return Response.json({ activity });
+      },
+    });
+    await screen.findByDisplayValue('Morning loop');
+    await user.press(screen.getByRole('switch', { name: 'Public' }));
+    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Try later.')).toBeTruthy();
+    const methods = api.calls.filter((call) => call.url.pathname.startsWith('/api/')).map((call) => call.init.method ?? 'GET');
+    expect(methods).toEqual(['GET', 'PUT', 'PATCH', 'DELETE']);
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  test('after a save whose photo failed, setting a field back is still sent', async () => {
+    let uploads = 0;
+    const { api, back, user } = await setup({
+      id: 'a1',
+      providers: photoProviders(),
+      handler: (url, init) => {
+        if (url.protocol === 'file:') return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+        if (init.method === 'PUT')
+          return ++uploads === 1
+            ? Response.json({ error: 'Upload failed.' }, { status: 500 })
+            : Response.json({ photo: '/p' });
+        if (init.method === 'PATCH') return Response.json({ ok: true });
+        return Response.json({ activity: { ...activity, visibility: 'public' } });
+      },
+    });
+    await screen.findByDisplayValue('Morning loop');
+    await user.press(screen.getByRole('switch', { name: 'Public' }));
+    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Upload failed.')).toBeTruthy();
+    // Back to public, as the activity was when the screen opened: it must still be saved.
+    await user.press(screen.getByRole('switch', { name: 'Public' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    const patches = api.calls.filter((call) => call.init.method === 'PATCH').map((call) => body(call.init));
+    expect(patches).toEqual([{ visibility: 'private' }, { visibility: 'public' }]);
+  });
+
   test('AT Protocol accounts get no photo picker', async () => {
     await setup({ providers: photoProviders(), viewer: { ...viewer, provider: 'atproto' } });
     expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull();
