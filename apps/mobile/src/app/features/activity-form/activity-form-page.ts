@@ -28,6 +28,7 @@ import { Session } from '../../core/session.ts';
 import { SignedOut } from '../../shell/signed-out.ts';
 import {
   LIMITS,
+  changedFields,
   dayOffset,
   emptyActivity,
   fromActivity,
@@ -42,9 +43,9 @@ import {
 /**
  * Log an activity (`activities/new`) or change one (`activities/:id/edit`).
  *
- * Editing here shows the activity as logged, read-only, with the visibility switch and the photo
- * the things that save. The Worker's `PATCH /api/activities/:id` can change the details too, as the
- * web app's edit does; this screen does not offer that yet.
+ * Editing changes the details, visibility and photo of a GitHub account's activity, sending only
+ * what changed. An AT Protocol activity, or one from Strava, shows its details read-only: only who
+ * can see it, and the photo, can change.
  *
  * One photo per activity, as the web app and `PUT /api/activities/:id/photo` take it. A new
  * activity's photo is uploaded once the activity exists. AT Protocol accounts have none.
@@ -84,9 +85,13 @@ import {
     } @else {
       <scroll-view class="screen" keyboardShouldPersistTaps="handled">
         <view class="body">
-          @if (editing()) {
+          @if (editing() && detailsLocked()) {
             <text class="note">
-              Only who can see an activity can be changed once it is logged.
+              {{
+                activity()?.importSource === 'strava'
+                  ? 'Activities from Strava are updated from Strava, so only who can see this one can change here.'
+                  : 'Only who can see an activity can be changed once it is logged.'
+              }}
             </text>
           }
           @if (atproto() && !editing()) {
@@ -334,7 +339,19 @@ export class ActivityFormPage {
    * The activity's details cannot change: when editing, as the edit screen shows them read-only,
    * and once a new activity was logged but its photo failed, when only the photo is retried.
    */
-  protected readonly detailsLocked = computed(() => this.editing() || this.createdId() !== null);
+  protected readonly detailsLocked = computed(
+    () => this.createdId() !== null || (this.editing() && !this.detailsEditable()),
+  );
+  /**
+   * Whether an edit can change the details, as the API allows: a GitHub account's own activity,
+   * except one from Strava, which Strava keeps up to date.
+   */
+  private readonly detailsEditable = computed(() => {
+    const activity = this.activity();
+    return !!activity && !this.atproto() && activity.importSource !== 'strava';
+  });
+  /** The form as an edit opened, to send only what changed. */
+  private readonly opened = signal<ActivityFormModel | null>(null);
   /** What the photo slot shows: the one just picked, else the saved one, with the bearer token. */
   protected readonly photoPreview = computed(() => {
     const picked = this.pickedPhoto();
@@ -515,6 +532,7 @@ export class ActivityFormPage {
       );
       this.activity.set(activity);
       this.model.set(fromActivity(activity));
+      this.opened.set(fromActivity(activity));
     } catch (error) {
       this.loadError.set(errorMessage(error));
     } finally {
@@ -539,15 +557,24 @@ export class ActivityFormPage {
     }
     const id = this.id();
     if (id) {
-      if (!this.activity()) return;
-      const visibility = this.model().public ? 'public' : 'private';
-      // Publishing goes last, so a photo removed or replaced in the same save is never public;
-      // making it private goes first, for the same reason.
-      const publishing = visibility === 'public' && this.activity()?.visibility !== 'public';
-      await this.run(async () => {
-        if (publishing) await this.savePhoto(id);
-        await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, { visibility });
-        if (!publishing) await this.savePhoto(id);
+      const opened = this.opened();
+      if (!this.activity() || !opened) return;
+      await submit(this.f, async () => {
+        const changes = this.detailsEditable()
+          ? changedFields(opened, this.model())
+          : this.model().public !== opened.public
+            ? { visibility: this.model().public ? ('public' as const) : ('private' as const) }
+            : {};
+        // Publishing goes last, so a photo removed or replaced in the same save is never public;
+        // making it private goes first, for the same reason.
+        const publishing = changes.visibility === 'public';
+        await this.run(async () => {
+          if (publishing) await this.savePhoto(id);
+          if (Object.keys(changes).length)
+            await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, changes);
+          if (!publishing) await this.savePhoto(id);
+        });
+        return undefined;
       });
       return;
     }

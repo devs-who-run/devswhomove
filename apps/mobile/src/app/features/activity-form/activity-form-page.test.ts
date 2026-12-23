@@ -217,6 +217,56 @@ describe('ActivityFormPage', () => {
     expect(body(patch.init)).toEqual({ visibility: 'public' });
   });
 
+  test('edit changes the details, sending only what changed', async () => {
+    const { api, back, user } = await setup({
+      id: 'a1',
+      handler: (url, init) => {
+        if (url.pathname === '/api/activities/a1' && (init.method ?? 'GET') === 'GET')
+          return Response.json({ activity });
+        if (init.method === 'PATCH') return Response.json({ ok: true });
+        return undefined;
+      },
+    });
+    const title = await screen.findByDisplayValue('Morning loop');
+    await user.clear(title);
+    await user.type(title, 'Evening loop');
+    await user.press(screen.getByRole('button', { name: 'Running' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    const patch = api.calls.find((call) => call.init.method === 'PATCH')!;
+    // The time, duration, distance, notes and visibility are unchanged, so they are not sent.
+    expect(body(patch.init)).toEqual({ title: 'Evening loop', sport: 'Running' });
+  });
+
+  test('edit refuses invalid details and sends nothing', async () => {
+    const { api, back, user } = await setup({
+      id: 'a1',
+      handler: (url, init) =>
+        (init.method ?? 'GET') === 'GET' ? Response.json({ activity }) : undefined,
+    });
+    await user.clear(await screen.findByDisplayValue('65'));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/Enter a moving time between/)).toBeTruthy();
+    expect(api.calls.some((call) => call.init.method === 'PATCH')).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  test('a Strava activity keeps its details read-only', async () => {
+    const { api, back, user } = await setup({
+      id: 'a1',
+      handler: (url, init) => {
+        if ((init.method ?? 'GET') === 'GET')
+          return Response.json({ activity: { ...activity, importSource: 'strava' } });
+        return Response.json({ ok: true });
+      },
+    });
+    expect(await screen.findByText(/updated from Strava/)).toBeTruthy();
+    await user.press(screen.getByRole('button', { name: 'Running' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    expect(api.calls.some((call) => call.init.method === 'PATCH')).toBe(false);
+  });
+
   test('Today and Yesterday follow the clock past midnight, keeping the date entered', async () => {
     vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 10, 28, 23, 59));

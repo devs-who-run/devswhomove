@@ -138,6 +138,29 @@ export function fromActivity(activity: Activity): ActivityFormModel {
   };
 }
 
+/**
+ * The edit to send for a valid form: only the fields that differ from the activity as it was
+ * opened, so an unchanged time keeps its exact instant and an unchanged visibility is left alone.
+ */
+export function changedFields(
+  opened: ActivityFormModel,
+  model: ActivityFormModel,
+): Partial<ActivityPayload> {
+  const changes: Partial<ActivityPayload> = {};
+  if (model.title.trim() !== opened.title.trim()) changes.title = model.title.trim();
+  if (model.sport !== opened.sport) changes.sport = model.sport;
+  if (model.date !== opened.date || model.time !== opened.time)
+    changes.occurredAt = parseWhen(model.date, model.time)!.toISOString();
+  if (parseDuration(model.duration) !== parseDuration(opened.duration))
+    changes.duration = parseDuration(model.duration)!;
+  const distance = hasDistance(model.sport) ? parseDistance(model.distance) : null;
+  const openedDistance = hasDistance(opened.sport) ? parseDistance(opened.distance) : null;
+  if (distance !== openedDistance) changes.distance = distance;
+  if (model.notes.trim() !== opened.notes.trim()) changes.notes = model.notes.trim();
+  if (model.public !== opened.public) changes.visibility = model.public ? 'public' : 'private';
+  return changes;
+}
+
 /** The request body for a valid form. */
 export function toPayload(model: ActivityFormModel): ActivityPayload {
   return {
