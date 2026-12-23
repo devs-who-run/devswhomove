@@ -263,7 +263,12 @@ and an existing scoped agent token:
 }
 ```
 
-The server implements `server/discover`, `tools/list` and `tools/call`. It
+The server implements `server/discover`, `tools/list` and `tools/call`.
+Clients that still open with the `initialize` handshake (protocol versions
+2025-03-26, 2025-06-18 and 2025-11-25, used by Claude Code and other current
+clients) are also served: requests without 2026-07-28 `_meta` get `initialize`,
+`ping`, `tools/list` and `tools/call` without the `Mcp-Method` / `Mcp-Name`
+header checks, and the same token scopes apply. It
 exposes `list_activities` / `get_weekly_recap` (`activities:read`), `create_activity` / `create_activities`
 (`activities:write`) and `list_upcoming_events` (`events:read`) according to
 the token's scopes. `create_activities` accepts the same `activities` array as

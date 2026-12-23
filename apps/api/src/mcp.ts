@@ -2,6 +2,11 @@ import type { AgentScope } from '@devs-who-move/shared-models';
 import { HttpError } from './validation';
 
 const PROTOCOL_VERSION = '2026-07-28';
+// Streamable HTTP versions that start with an `initialize` handshake. Clients that send no
+// 2026-07-28 request metadata (for example Claude Code) are served with these, newest first.
+const LEGACY_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+const INSTRUCTIONS =
+  'Use scoped agent tokens. Available tools read your own activities and factual weekly aggregate recaps, record public activities individually or in bulk, and read upcoming public events. Recap data is supplied to the caller, not a hosted LLM; include dates and limitations and do not offer medical advice. Profile privacy still applies.';
 const SERVER_INFO = { name: 'devs-who-move', version: '0.0.0' };
 const SERVER_META = { 'io.modelcontextprotocol/serverInfo': SERVER_INFO };
 const ALL_SCOPES: AgentScope[] = ['activities:read', 'activities:write', 'events:read'];
@@ -88,6 +93,12 @@ function complete(id: RequestId, result: Record<string, unknown>, status = 200):
     status,
   );
 }
+
+function legacyComplete(id: RequestId, result: Record<string, unknown>): Response {
+  return response({ jsonrpc: '2.0', id, result });
+}
+
+type Reply = (result: Record<string, unknown>) => Response;
 
 function tool(name: string, description: string, requiredScope: AgentScope, inputSchema: object) {
   return { name, description, requiredScope, inputSchema };
@@ -210,8 +221,8 @@ async function callApi(dispatchApi: ApiDispatcher, request: Request) {
   }
 }
 
-function toolResult(id: RequestId, data: Record<string, unknown>, isError = false): Response {
-  return complete(id, {
+function toolResult(reply: Reply, data: Record<string, unknown>, isError = false): Response {
+  return reply({
     content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
     structuredContent: data,
     isError,
@@ -260,6 +271,17 @@ export async function handleMcp(
   if (!isRecord(message) || message['jsonrpc'] !== '2.0' || typeof message['method'] !== 'string')
     return rpcError(undefined, -32600, 'Invalid JSON-RPC request.');
 
+  const method = message['method'];
+  const params = isRecord(message['params']) ? message['params'] : {};
+  const meta = isRecord(params['_meta']) ? params['_meta'] : {};
+  const requestedVersion = meta['io.modelcontextprotocol/protocolVersion'];
+  const protocolHeader = request.headers.get('MCP-Protocol-Version');
+  const legacy = requestedVersion === undefined;
+
+  // Older clients send notifications such as notifications/initialized without an ID.
+  if (legacy && message['id'] === undefined && method.startsWith('notifications/'))
+    return new Response(null, { status: 202, headers: { 'Cache-Control': 'no-store' } });
+
   const id = message['id'];
   if (
     (typeof id !== 'string' && typeof id !== 'number') ||
@@ -268,13 +290,16 @@ export async function handleMcp(
     return rpcError(undefined, -32600, 'A request ID is required.');
 
   const requestId = id as RequestId;
-  const method = message['method'];
-  const params = isRecord(message['params']) ? message['params'] : {};
-  const meta = isRecord(params['_meta']) ? params['_meta'] : {};
-  const requestedVersion = meta['io.modelcontextprotocol/protocolVersion'];
-  const protocolHeader = request.headers.get('MCP-Protocol-Version');
+  const reply: Reply = (result) =>
+    legacy ? legacyComplete(requestId, result) : complete(requestId, result);
 
-  if (
+  if (legacy) {
+    if (protocolHeader !== null && !LEGACY_PROTOCOL_VERSIONS.includes(protocolHeader))
+      return rpcError(requestId, -32600, 'Unsupported MCP-Protocol-Version header.', 400, {
+        supported: [PROTOCOL_VERSION, ...LEGACY_PROTOCOL_VERSIONS],
+        requested: protocolHeader,
+      });
+  } else if (
     typeof protocolHeader !== 'string' ||
     typeof requestedVersion !== 'string' ||
     protocolHeader !== requestedVersion ||
@@ -283,19 +308,20 @@ export async function handleMcp(
     return rpcError(requestId, -32020, 'MCP request headers do not match the request body.');
 
   if (
-    !isRecord(meta['io.modelcontextprotocol/clientCapabilities']) ||
-    (meta['io.modelcontextprotocol/clientInfo'] !== undefined &&
-      !isRecord(meta['io.modelcontextprotocol/clientInfo']))
+    !legacy &&
+    (!isRecord(meta['io.modelcontextprotocol/clientCapabilities']) ||
+      (meta['io.modelcontextprotocol/clientInfo'] !== undefined &&
+        !isRecord(meta['io.modelcontextprotocol/clientInfo'])))
   )
     return rpcError(requestId, -32600, 'Request _meta is invalid.');
 
-  if (requestedVersion !== PROTOCOL_VERSION)
+  if (!legacy && requestedVersion !== PROTOCOL_VERSION)
     return rpcError(requestId, -32022, 'Unsupported protocol version.', 400, {
       supported: [PROTOCOL_VERSION],
       requested: requestedVersion,
     });
 
-  if (method === 'tools/call') {
+  if (!legacy && method === 'tools/call') {
     if (typeof params['name'] !== 'string' || request.headers.get('Mcp-Name') !== params['name'])
       return rpcError(requestId, -32020, 'Mcp-Name does not match the request body.');
   }
@@ -303,18 +329,33 @@ export async function handleMcp(
   const auth = await authenticate();
   if (!auth?.agent) return unauthorized();
 
-  if (method === 'server/discover') {
+  if (legacy && method === 'initialize') {
+    const asked = params['protocolVersion'];
+    return reply({
+      protocolVersion:
+        typeof asked === 'string' && LEGACY_PROTOCOL_VERSIONS.includes(asked)
+          ? asked
+          : LEGACY_PROTOCOL_VERSIONS[0],
+      capabilities: { tools: {} },
+      serverInfo: SERVER_INFO,
+      instructions: INSTRUCTIONS,
+    });
+  }
+
+  if (legacy && method === 'ping') return reply({});
+
+  if (!legacy && method === 'server/discover') {
     return complete(requestId, {
       supportedVersions: [PROTOCOL_VERSION],
       capabilities: { tools: {} },
-      instructions:
-        'Use scoped agent tokens. Available tools read your own activities and factual weekly aggregate recaps, record public activities individually or in bulk, and read upcoming public events. Recap data is supplied to the caller, not a hosted LLM; include dates and limitations and do not offer medical advice. Profile privacy still applies.',
+      instructions: INSTRUCTIONS,
       ttlMs: 3_600_000,
       cacheScope: 'private',
     });
   }
 
   if (method === 'tools/list') {
+    if (legacy) return reply({ tools: visibleTools(auth.scopes) });
     return complete(requestId, {
       tools: visibleTools(auth.scopes),
       ttlMs: 60_000,
@@ -332,7 +373,7 @@ export async function handleMcp(
 
   if (!auth.scopes.includes(definition.requiredScope))
     return toolResult(
-      requestId,
+      reply,
       { error: `This token needs ${definition.requiredScope} permission.` },
       true,
     );
@@ -347,25 +388,21 @@ export async function handleMcp(
         : [];
   const unexpectedArgument = Object.keys(args).find((key) => !allowedArguments.includes(key));
   if (unexpectedArgument)
-    return toolResult(
-      requestId,
-      { error: `Unexpected tool argument: ${unexpectedArgument}.` },
-      true,
-    );
+    return toolResult(reply, { error: `Unexpected tool argument: ${unexpectedArgument}.` }, true);
 
   if (name === 'list_activities') {
     const result = await callApi(dispatchApi, apiRequest(request, '/api/activities', 'GET'));
-    return toolResult(requestId, result.ok ? result.data : { error: result.message }, !result.ok);
+    return toolResult(reply, result.ok ? result.data : { error: result.message }, !result.ok);
   }
 
   if (name === 'get_weekly_recap') {
     const result = await callApi(dispatchApi, apiRequest(request, '/api/insights/weekly', 'GET'));
-    return toolResult(requestId, result.ok ? result.data : { error: result.message }, !result.ok);
+    return toolResult(reply, result.ok ? result.data : { error: result.message }, !result.ok);
   }
 
   if (name === 'list_upcoming_events') {
     const result = await callApi(dispatchApi, apiRequest(request, '/api/events', 'GET'));
-    return toolResult(requestId, result.ok ? result.data : { error: result.message }, !result.ok);
+    return toolResult(reply, result.ok ? result.data : { error: result.message }, !result.ok);
   }
 
   if (name === 'create_activities') {
@@ -373,18 +410,18 @@ export async function handleMcp(
       dispatchApi,
       apiRequest(request, '/api/activities/bulk', 'POST', args),
     );
-    return toolResult(requestId, result.ok ? result.data : { error: result.message }, !result.ok);
+    return toolResult(reply, result.ok ? result.data : { error: result.message }, !result.ok);
   }
 
   const { idempotencyKey, ...activity } = args;
   if (idempotencyKey !== undefined && typeof idempotencyKey !== 'string')
-    return toolResult(requestId, { error: 'Idempotency key must be a string.' }, true);
+    return toolResult(reply, { error: 'Idempotency key must be a string.' }, true);
   const result = await callApi(
     dispatchApi,
     apiRequest(request, '/api/activities', 'POST', activity, idempotencyKey),
   );
   return toolResult(
-    requestId,
+    reply,
     result.ok
       ? { ...result.data, visibility: 'public', source: 'agent' }
       : { error: result.message },
