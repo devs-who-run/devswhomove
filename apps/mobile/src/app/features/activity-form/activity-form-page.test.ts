@@ -462,6 +462,26 @@ describe('activity photos', () => {
     expect(writes).toEqual(['PUT', 'PATCH', 'PATCH']);
   });
 
+  test('a publish with no answer says it may have happened', async () => {
+    const { back, user } = await setup({
+      id: 'a1',
+      providers: photoProviders(),
+      handler: (url, init) => {
+        if (url.protocol === 'file:') return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+        if (init.method === 'PUT') return Response.json({ photo: '/p' });
+        if (init.method === 'PATCH') throw new TypeError('Network request failed');
+        return Response.json({ activity });
+      },
+    });
+    await screen.findByDisplayValue('Morning loop');
+    await user.press(screen.getByRole('switch', { name: 'Public' }));
+    await user.press(screen.getByRole('button', { name: 'Add a photo' }));
+    await user.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/may or may not be public now/)).toBeTruthy();
+    expect(screen.queryByText(/still private/)).toBeNull();
+    expect(back).not.toHaveBeenCalled();
+  });
+
   test('after a save whose photo failed, setting a field back is still sent', async () => {
     let uploads = 0;
     const { api, back, user } = await setup({

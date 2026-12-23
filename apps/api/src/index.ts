@@ -3216,20 +3216,14 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       // Public only while the profile is: the insert checks the profile as each row goes in, so a
       // switch to private during the import cannot leave public rows that reappear when the
       // profile is reopened.
+      let applied: 'public' | 'private' = 'private';
       const results = await importActivities(env.DB, actor.user.id, source, items, {
         visibility: requested,
+        onVisibility: (visibility) => (applied = visibility),
       });
-      // The visibility applied, so a client can tell this API honoured the one it asked for.
-      const first = results.find((result) => result.status === 'imported');
-      const applied =
-        first && 'id' in first
-          ? await env.DB.prepare('SELECT visibility FROM activities WHERE id = ?')
-              .bind(first.id)
-              .first<string>('visibility')
-          : requested === 'public' && actor.user.visibility === 'public'
-            ? 'public'
-            : 'private';
-      return json({ ...importSummary(results), results, visibility: applied ?? 'private' });
+      // The visibility applied, read in the import's own transaction, so a client can tell this
+      // API honoured the one it asked for.
+      return json({ ...importSummary(results), results, visibility: applied });
     }
     if (url.pathname === '/api/strava' && method === 'GET') {
       const actor = requireIdentity(auth, undefined, true);

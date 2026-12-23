@@ -23,7 +23,7 @@ import {
 import { ImagePicker, type PickerOptions } from '@ng-native/expo/image-picker';
 import { NativeHeader, NativeNavigation, injectPageFocused } from '@ng-native/router';
 import { SPORTS, type Activity, type Sport } from '@devs-who-move/shared-models';
-import { Api, errorMessage } from '../../core/api.ts';
+import { Api, ApiError, errorMessage } from '../../core/api.ts';
 import { Session } from '../../core/session.ts';
 import { SignedOut } from '../../shell/signed-out.ts';
 import {
@@ -585,8 +585,11 @@ export class ActivityFormPage {
               await this.api.patch(`/api/activities/${encodeURIComponent(id)}`, changes);
             } catch (error) {
               if (!staged) throw error;
+              // Only an answer from the server says the publish did not happen; with none, it may have.
               throw new Error(
-                `The photo was saved, but nothing else was, so the activity is still private: ${errorMessage(error)}`,
+                error instanceof ApiError && error.status !== 0
+                  ? `The photo was saved, but nothing else was, so the activity is still private: ${errorMessage(error)}`
+                  : `The photo was saved, but no answer came back for the rest, so the activity may or may not be public now. Go back to see how it was saved: ${errorMessage(error)}`,
               );
             }
             // Saved: what is saved now is the baseline, so a retry of the photo alone, or a field

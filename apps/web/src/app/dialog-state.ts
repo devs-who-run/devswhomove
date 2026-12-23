@@ -1,5 +1,5 @@
 import { signal, type WritableSignal } from '@angular/core';
-import { errorMessage, request } from './api';
+import { errorMessage, HttpError, request } from './api';
 import type { Participation } from './activity-social';
 import type { Modal } from './app-dialog';
 import type { Page } from './app-topbar';
@@ -392,8 +392,11 @@ export class DialogState {
         await this.api(`/api/activities/${encodeURIComponent(activity.id)}`, 'PATCH', changes);
       } catch (error) {
         if (!staged) throw error;
+        // Only an answer from the server says the publish did not happen; with none, it may have.
         throw new Error(
-          `The photo was added, but nothing else was saved, so the activity is still private: ${this.message(error)}`,
+          error instanceof HttpError
+            ? `The photo was added, but nothing else was saved, so the activity is still private: ${this.message(error)}`
+            : `The photo was added, but no answer came back for the rest, so the activity may or may not be public now. Close this to see how it was saved: ${this.message(error)}`,
         );
       }
     }

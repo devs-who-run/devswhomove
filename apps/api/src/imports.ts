@@ -31,6 +31,8 @@ export interface ImportOptions {
   connection?: { athleteId: number; createdAt: string };
   /** Who can see the imported activities. Private unless the caller asks otherwise. */
   visibility?: 'public' | 'private';
+  /** Told the visibility the inserts applied, read inside the same batch as them. */
+  onVisibility?: (visibility: 'public' | 'private') => void;
 }
 
 async function sha256(value: string): Promise<string> {
@@ -219,8 +221,24 @@ export async function importActivities(
         ),
     );
   }
+  // The visibility the inserts applied, read in their transaction, so no later write can change
+  // what is reported.
+  const visibilityStatement = options.onVisibility ? statements.length : -1;
+  if (options.onVisibility)
+    statements.push(
+      db
+        .prepare(
+          `SELECT CASE WHEN ? = 'public' AND (SELECT visibility FROM users WHERE id = ?) = 'public'
+            THEN 'public' ELSE 'private' END AS visibility`,
+        )
+        .bind(options.visibility ?? 'private', userId),
+    );
   // One batch per page: D1 counts a batch as a single query toward its per-invocation limit.
-  const outcomes = await db.batch(statements);
+  const outcomes = statements.length ? await db.batch(statements) : [];
+  if (options.onVisibility) {
+    const row = outcomes[visibilityStatement]?.results[0] as { visibility?: string } | undefined;
+    options.onVisibility(row?.visibility === 'public' ? 'public' : 'private');
+  }
   for (const { index, id, statement } of inserts)
     results.push(
       outcomes[statement]?.meta.changes

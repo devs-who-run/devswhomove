@@ -814,6 +814,48 @@ describe('App', () => {
     expect(app.notice()).toBe('Activity updated.');
   });
 
+  it('says a publish with no answer may have happened', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    HTMLDialogElement.prototype.close = vi.fn();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const viewer = { ...DEMO_PROFILE, id: 'me', username: 'me', provider: 'github' as const };
+    const activity = {
+      ...DEMO_ACTIVITIES[0],
+      id: 'mine',
+      userId: 'me',
+      title: 'Morning run',
+      visibility: 'private' as const,
+      photo: undefined,
+      importSource: undefined,
+    };
+    let patches = 0;
+    const writes: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (init?.method && init.method !== 'GET') writes.push(init.method);
+        if (init?.method === 'PUT') return Response.json({ photo: '/p' });
+        if (init?.method === 'PATCH')
+          return ++patches === 1 ? Promise.reject(new TypeError('Failed to fetch')) : Response.json({ ok: true });
+        return (
+          insightsResponse(path) ??
+          (path === '/api/bootstrap'
+            ? Response.json({ ...bootstrap, viewer, activities: [activity] })
+            : Response.json({ profile: viewer, activities: [activity] }))
+        );
+      }),
+    );
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const app = fixture.componentInstance;
+    app.editor.editActivity(activity);
+    app.editor.activityForm.visibility = 'public';
+    app.editor.photo.set(new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }));
+    await app.editor.save();
+    expect(app.error()).toContain('may or may not be public now');
+    expect(writes).toEqual(['PUT', 'PATCH']);
+  });
+
   it('loads all profile activities and filters the calendar by year independently of the list month', async () => {
     const viewer = { ...DEMO_PROFILE, id: 'me', username: 'me' };
     const activities = Array.from({ length: 102 }, (_, index) => ({
