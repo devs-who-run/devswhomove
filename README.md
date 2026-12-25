@@ -381,7 +381,7 @@ For local testing without a Strava app, set `STRAVA_API_ORIGIN` to a mock server
 
 ## Deploy
 
-Run the [Cloudflare CLI](https://github.com/cloudflare/cf) (`cf`) through Nx with `pnpm cf <command>` (short for `pnpm nx run api:cf -- <command>`). Nx runs it from `apps/api`, so it always uses `apps/api/cloudflare.config.ts`, `apps/api/.dev.vars` and the local state in `apps/api/.cloudflare`, wherever you start it. `cf dev` and `cf deploy` still use Wrangler underneath, and `apps/api/wrangler.config.ts` holds the settings cf's config doesn't cover yet (module rules and the assets directory). D1 commands take the database ID rather than its name, for example `pnpm cf d1 query dbf6f9e3-dd68-413e-8cf0-979319d9d2cc --sql "SELECT 1"`. cf has no live-tail command yet, so use `pnpm --filter api exec wrangler tail` for that.
+Run the [Cloudflare CLI](https://github.com/cloudflare/cf) (`cf`) through Nx with `pnpm cf <command>` (short for `pnpm nx run api:cf -- <command>`). Nx runs it from `apps/api`, so it always uses `apps/api/cloudflare.config.ts`, `apps/api/.dev.vars` and the local state in `apps/api/.cloudflare`, wherever you start it. `cf dev` and `cf deploy` still use Wrangler underneath, and `apps/api/wrangler.config.ts` holds the settings cf's config doesn't cover yet (module rules and the assets directory). D1 commands take the database ID rather than its name, for example `pnpm cf d1 query dbf6f9e3-dd68-413e-8cf0-979319d9d2cc --sql "SELECT 1"`. cf has no live-tail command yet, so use `pnpm --filter api exec wrangler tail devs-who-move` for that (it needs the Worker name, since the Wrangler config no longer has it).
 
 ```sh
 pnpm cf auth login
