@@ -7,11 +7,11 @@
       "command": "pnpm start",
       "isBackground": true,
       "problemMatcher": {
-        "owner": "wrangler",
+        "owner": "cf",
         "pattern": { "regexp": "^(?!)$", "file": 1, "message": 2 },
         "background": {
           "activeOnStart": true,
-          "beginsPattern": "wrangler dev",
+          "beginsPattern": "cf dev",
           "endsPattern": "Ready on http://localhost:8787"
         }
       }

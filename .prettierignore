@@ -3,4 +3,5 @@ dist/
 coverage/
 .angular/
 .wrangler/
+.cloudflare/
 pnpm-lock.yaml

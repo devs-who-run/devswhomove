@@ -5,7 +5,7 @@ An Angular 22 application served by a Cloudflare Worker, with D1 persistence. Sc
 | Path | Nx project | Contents |
 | --- | --- | --- |
 | `apps/web` | `web` | Angular application and its static assets (`apps/web/public`) |
-| `apps/api` | `api` | Cloudflare Worker, `wrangler.jsonc` and D1 migrations |
+| `apps/api` | `api` | Cloudflare Worker, `cloudflare.config.ts` and D1 migrations |
 | `apps/vscode-extension` | `vscode-extension` | VS Code movement-nudge extension |
 | `libs/shared/models` | `shared-models` | Types and helpers shared by the app and Worker, imported as `@devs-who-move/shared-models` |
 
@@ -37,7 +37,7 @@ Create a **GitHub OAuth App** (not a GitHub App) with:
 - Homepage URL: `http://127.0.0.1:8787`
 - Authorization callback URL: `http://127.0.0.1:8787/auth/github/callback`
 
-Copy `.dev.vars.example` to `.dev.vars`, and fill in the client ID and secret. Restart Wrangler. Never commit `.dev.vars`.
+Copy `.dev.vars.example` to `.dev.vars`, and fill in the client ID and secret. Restart the dev server. Never commit `.dev.vars`.
 
 The Worker does not specify OAuth scopes. For new authorizations, GitHub grants access to public information only. GitHub may reuse previously granted scopes when none are specified; to remove an existing `read:user` grant, revoke the app under GitHub **Settings > Applications > Authorized OAuth Apps** before signing in again. GitHub access tokens are used only during sign-in and not stored. Browser sessions use hashed opaque tokens and HTTP-only, SameSite cookies (Secure on HTTPS), expire in 30 days, and are invalidated on logout. OAuth state is random, cookie-bound and expires in 10 minutes.
 
@@ -54,7 +54,7 @@ openssl ecparam -name prime256v1 -genkey -noout \
 openssl rand -base64 32 | tr -d '\n'
 ```
 
-Put each result in `apps/api/.dev.vars`, beside `apps/api/wrangler.jsonc`; never commit either key. A raw PKCS#8 PEM (`BEGIN PRIVATE KEY`) is also accepted for the signing key, but SEC1 keys (`BEGIN EC PRIVATE KEY`) must be converted with `openssl pkcs8 -topk8 -nocrypt`. If a key is malformed, sign-in returns a 503 naming the misconfigured secret. Use separate keys in production and configure them as Worker secrets. The signing key is published only through the OAuth JWKS endpoint; the private key and encrypted OAuth sessions are never published.
+Put each result in `apps/api/.dev.vars`, beside `apps/api/cloudflare.config.ts`; never commit either key. A raw PKCS#8 PEM (`BEGIN PRIVATE KEY`) is also accepted for the signing key, but SEC1 keys (`BEGIN EC PRIVATE KEY`) must be converted with `openssl pkcs8 -topk8 -nocrypt`. If a key is malformed, sign-in returns a 503 naming the misconfigured secret. Use separate keys in production and configure them as Worker secrets. The signing key is published only through the OAuth JWKS endpoint; the private key and encrypted OAuth sessions are never published.
 
 An AT Protocol personal data server (PDS) is public storage. Profiles, activities, and hosted events for AT Protocol accounts are public records; a public record can be copied, indexed, or cached by others and deleting it cannot guarantee those copies disappear. Do not publish precise home/work locations, live location or routes, private contact details, health or other sensitive notes, attendance identities, or information you would not want permanently public. The app warns users and requires confirmation before public writes. Photos are not supported for these accounts. RSVP identities and agent tokens remain in Cloudflare and are not written to the PDS.
 
@@ -381,20 +381,23 @@ For local testing without a Strava app, set `STRAVA_API_ORIGIN` to a mock server
 
 ## Deploy
 
-Run Wrangler through Nx with `pnpm wrangler <command>` (short for `pnpm nx run api:wrangler -- <command>`). Nx runs it from `apps/api`, so it always uses `apps/api/wrangler.jsonc`, `apps/api/.dev.vars` and the local state in `apps/api/.wrangler`, wherever you start it. For example: `pnpm wrangler tail` or `pnpm wrangler d1 execute devs-who-move --remote --command "SELECT 1"`.
+Run the [Cloudflare CLI](https://github.com/cloudflare/cf) (`cf`) through Nx with `pnpm cf <command>` (short for `pnpm nx run api:cf -- <command>`). Nx runs it from `apps/api`, so it always uses `apps/api/cloudflare.config.ts`, `apps/api/.dev.vars` and the local state in `apps/api/.cloudflare`, wherever you start it. `cf dev` and `cf deploy` still use Wrangler underneath, and `apps/api/wrangler.config.ts` holds the settings cf's config doesn't cover yet (module rules and the assets directory). D1 commands take the database ID rather than its name, for example `pnpm cf d1 query dbf6f9e3-dd68-413e-8cf0-979319d9d2cc --sql "SELECT 1"`. cf has no live-tail command yet, so use `pnpm --filter api exec wrangler tail` for that.
 
 ```sh
-pnpm wrangler d1 create devs-who-move
-pnpm wrangler r2 bucket create devs-who-move-photos
+pnpm cf auth login
+pnpm cf d1 create --name devs-who-move
+pnpm cf r2 buckets create --name devs-who-move-photos
 ```
 
-Set the returned `database_id` in `apps/api/wrangler.jsonc`. Set `vars.APP_URL` to the final **HTTPS** origin. Create a separate production GitHub OAuth App with that origin and `/auth/github/callback`.
+Set the returned database ID as `DB`'s `id` in `apps/api/cloudflare.config.ts` and in the `db-local`/`db-remote` targets in `apps/api/project.json` and `.github/workflows/d1-migrations.yml`. Set `APP_URL` there to the final **HTTPS** origin. Create a separate production GitHub OAuth App with that origin and `/auth/github/callback`.
+
+Each `secrets update` command asks for the value, so it stays out of your shell history:
 
 ```sh
-pnpm wrangler secret put GITHUB_CLIENT_ID
-pnpm wrangler secret put GITHUB_CLIENT_SECRET
-pnpm wrangler secret put ATPROTO_OAUTH_PRIVATE_KEY
-pnpm wrangler secret put ATPROTO_SESSION_KEY
+pnpm cf workers secrets update GITHUB_CLIENT_ID --worker devs-who-move --type secret_text
+pnpm cf workers secrets update GITHUB_CLIENT_SECRET --worker devs-who-move --type secret_text
+pnpm cf workers secrets update ATPROTO_OAUTH_PRIVATE_KEY --worker devs-who-move --type secret_text
+pnpm cf workers secrets update ATPROTO_SESSION_KEY --worker devs-who-move --type secret_text
 pnpm run db:remote   # also run after pulling new migrations
 pnpm run deploy
 ```
@@ -454,4 +457,4 @@ commands before running or deploying the updated Worker.
 
 Follow approvals, private clubs, notifications, multiple photos or video, GPS/routes, live Garmin sync, event waitlists/recurrence, configurable goals, and agent OAuth. Public/private means **everyone or only you**, not followers-only. Before a public launch, add account deletion/export and operational retention policies.
 
-Cloudflare C3's Angular template currently assumes SSR during its final configuration. This app deliberately uses static Angular assets and a dedicated API Worker; its Wrangler entry point and output directory are configured explicitly.
+Cloudflare C3's Angular template currently assumes SSR during its final configuration. This app deliberately uses static Angular assets and a dedicated API Worker; its entry point and assets directory are set explicitly in `apps/api/cloudflare.config.ts` and `apps/api/wrangler.config.ts`.

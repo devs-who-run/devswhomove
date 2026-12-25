@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { unstable_readConfig } from 'wrangler';
+import cloudflareConfig from '../cloudflare.config';
 import { workerModules } from './testing/bundle';
 
 describe('deployed asset routing', () => {
@@ -13,10 +13,13 @@ describe('deployed asset routing', () => {
   let runtime: Miniflare;
 
   beforeAll(async () => {
-    const config = unstable_readConfig({ config: 'wrangler.jsonc' });
-    const assets = config.assets;
-    if (!assets?.binding || !assets.not_found_handling) {
-      throw new Error('Wrangler assets binding and SPA fallback must be configured');
+    const { worker } = cloudflareConfig;
+    const assets = worker.assets;
+    const assetsBinding = Object.entries(worker.env ?? {}).find(
+      ([, binding]) => binding.type === 'assets',
+    )?.[0];
+    if (!assetsBinding || assets?.notFoundHandling !== 'single-page-application') {
+      throw new Error('The assets binding and SPA fallback must be configured');
     }
 
     assetsDirectory = await mkdtemp(join(tmpdir(), 'devs-who-move-assets-'));
@@ -33,13 +36,13 @@ describe('deployed asset routing', () => {
     runtime = new Miniflare(
       convertV4MiniflareOptions({
         ...(await workerModules()),
-        compatibilityDate: config.compatibility_date,
+        compatibilityDate: worker.compatibilityDate,
         assets: {
           directory: assetsDirectory,
-          binding: assets.binding,
-          run_worker_first: assets.run_worker_first,
+          binding: assetsBinding,
+          run_worker_first: assets.runWorkerFirst,
           routerConfig: { has_user_worker: true },
-          assetConfig: { not_found_handling: assets.not_found_handling },
+          assetConfig: { not_found_handling: assets.notFoundHandling },
         },
         d1Databases: ['DB'],
         bindings: { APP_URL: origin },
