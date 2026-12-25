@@ -45,6 +45,7 @@ __screenshots__/
 Thumbs.db
 
 .wrangler/
+.cloudflare/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example

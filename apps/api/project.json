@@ -6,8 +6,8 @@
   "tags": ["type:app", "scope:api"],
   "implicitDependencies": ["web"],
   "targets": {
-    "wrangler": {
-      "command": "wrangler",
+    "cf": {
+      "command": "cf",
       "options": {
         "cwd": "{projectRoot}"
       }
@@ -25,7 +25,7 @@
       }
     },
     "dev": {
-      "command": "wrangler dev --var APP_URL:http://127.0.0.1:4200",
+      "command": "cf dev -- --var APP_URL:http://127.0.0.1:4200",
       "options": {
         "cwd": "{projectRoot}"
       },
@@ -33,7 +33,7 @@
     },
     "start": {
       "dependsOn": ["web:build"],
-      "command": "wrangler dev --var APP_URL:http://127.0.0.1:8787",
+      "command": "cf dev -- --var APP_URL:http://127.0.0.1:8787",
       "options": {
         "cwd": "{projectRoot}"
       },
@@ -41,26 +41,32 @@
     },
     "deploy-check": {
       "dependsOn": ["web:build"],
-      "command": "wrangler deploy --dry-run",
+      "command": "cf deploy --dry-run",
       "options": {
         "cwd": "{projectRoot}"
       }
     },
     "deploy": {
       "dependsOn": ["web:build"],
-      "command": "wrangler deploy",
+      "command": "cf deploy",
       "options": {
         "cwd": "{projectRoot}"
       }
     },
     "db-local": {
-      "command": "wrangler d1 migrations apply devs-who-move --local",
+      "command": "cf d1 migrations apply dbf6f9e3-dd68-413e-8cf0-979319d9d2cc --local",
       "options": {
         "cwd": "{projectRoot}"
       }
     },
     "db-remote": {
-      "command": "wrangler d1 migrations apply devs-who-move --remote",
+      "command": "cf d1 migrations apply dbf6f9e3-dd68-413e-8cf0-979319d9d2cc",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "typegen": {
+      "command": "cf workers types",
       "options": {
         "cwd": "{projectRoot}"
       }
