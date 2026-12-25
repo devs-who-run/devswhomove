@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Runs on the org's self-hosted runner. This job uses no secrets; keep jobs that
+    # do (D1 migrations, mobile release) on GitHub-hosted runners.
+    runs-on: [self-hosted, laptop]
     steps:
       - uses: actions/checkout@v4
         with:
