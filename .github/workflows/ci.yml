@@ -10,9 +10,14 @@ permissions:
 
 jobs:
   check:
-    # Runs on the org's self-hosted runner. This job uses no secrets; keep jobs that
-    # do (D1 migrations, mobile release) on GitHub-hosted runners.
-    runs-on: [self-hosted, laptop]
+    # Pull requests run on the org's self-hosted runner with no secrets. Pushes to main
+    # run on a fresh GitHub-hosted runner, so they share no local Nx cache with pull
+    # requests, and use the nx-cloud environment, whose read-write NX_CLOUD_ACCESS_TOKEN
+    # only main and mobile-v* tags can read. Keep secrets off the self-hosted runner.
+    runs-on: ${{ github.event_name == 'push' && 'ubuntu-latest' || fromJSON('["self-hosted", "laptop"]') }}
+    environment: ${{ github.event_name == 'push' && 'nx-cloud' || '' }}
+    env:
+      NX_CLOUD_ACCESS_TOKEN: ${{ github.event_name == 'push' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
       - uses: actions/checkout@v4
         with:

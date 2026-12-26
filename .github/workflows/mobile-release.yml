@@ -38,7 +38,10 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # NX_CLOUD_ACCESS_TOKEN lives in the nx-cloud environment (main and mobile-v* tags only).
+    environment: nx-cloud
     env:
+      NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
       PROFILE: ${{ inputs.profile || 'production' }}
       SUBMIT: ${{ github.event_name == 'push' || inputs.submit }}
     steps:
