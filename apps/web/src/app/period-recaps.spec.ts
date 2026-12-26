@@ -7,7 +7,7 @@ import {
   monthlyPeriod,
   wrappedPeriod,
 } from '@devs-who-move/shared-models';
-import { PeriodRecaps, recapSummary, sportSplit } from './period-recaps';
+import { PeriodRecaps, percentLabel, recapSummary, sportSplit } from './period-recaps';
 
 const profile: Profile = {
   id: 'alice',
@@ -49,6 +49,12 @@ describe('sportSplit', () => {
       ['Running', 25],
     ]);
     expect(sportSplit(recap('wrapped'))).toEqual([]);
+  });
+
+  it('labels shares that round to zero as <1%, like the share card', () => {
+    expect(percentLabel(100 / 300)).toBe('<1%');
+    expect(percentLabel(0.5)).toBe('1%');
+    expect(percentLabel(46.6)).toBe('47%');
   });
 });
 

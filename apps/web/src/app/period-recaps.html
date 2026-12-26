@@ -66,7 +66,7 @@
                 <li>
                   <div class="split-row">
                     <strong>{{ entry.sport }}</strong>
-                    <span class="split-percent">{{ entry.percent | number: '1.0-0' }}%</span>
+                    <span class="split-percent">{{ percentLabel(entry.percent) }}</span>
                   </div>
                   <div class="split-bar" aria-hidden="true">
                     <span [style.width.%]="entry.percent"></span>

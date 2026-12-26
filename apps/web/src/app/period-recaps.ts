@@ -83,6 +83,11 @@ export function sportSplit(recap: PeriodRecap): SportShare[] {
     }));
 }
 
+/** Whole-percent label; a share that would round to 0% shows as "<1%", matching the share card. */
+export function percentLabel(percent: number): string {
+  return percent > 0 && percent < 0.5 ? '<1%' : `${Math.round(percent)}%`;
+}
+
 const empty = (): RecapState => ({
   data: null,
   loading: false,
@@ -106,6 +111,7 @@ export class PeriodRecaps {
   readonly kinds: Kind[] = this.wrapped ? ['wrapped', 'monthly'] : ['monthly'];
   readonly monthName = monthLabel;
   readonly sportSplit = sportSplit;
+  readonly percentLabel = percentLabel;
   month = this.months[0];
   readonly state = { monthly: signal(empty()), wrapped: signal(empty()) };
   readonly shareError = signal('');
