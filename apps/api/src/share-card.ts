@@ -298,6 +298,22 @@ export function recapMetrics(recap: PeriodRecap): { label: string; value: string
   return metrics;
 }
 
+/** Activity types by share of sessions, e.g. "Walking 62% · Running 25% · Cycling 13%". */
+export function recapSportSplit(recap: PeriodRecap, limit = 4): string {
+  const total = recap.totals.bySport.reduce((sum, entry) => sum + entry.sessions, 0);
+  if (!total) return '';
+  const sorted = [...recap.totals.bySport]
+    .filter((entry) => entry.sessions > 0)
+    .sort((a, b) => b.sessions - a.sessions || b.distanceKm - a.distanceKm);
+  const shown = sorted.slice(0, limit).map((entry) => {
+    const percent = Math.round((entry.sessions / total) * 100);
+    return `${entry.sport} ${percent < 1 ? '<1' : percent}%`;
+  });
+  const rest = sorted.length - limit;
+  if (rest > 0) shown.push(`+${rest} more`);
+  return shown.join(' · ');
+}
+
 export function recapTitle(recap: PeriodRecap): string {
   const start = new Date(`${recap.period.start}T00:00:00Z`);
   if (recap.kind === 'wrapped')
@@ -313,8 +329,8 @@ export function recapCardSvg(
 ): string {
   const metrics = recapMetrics(recap);
   const metricWidth = (CARD_WIDTH - 144) / metrics.length;
-  const topSport = [...recap.totals.bySport].sort((a, b) => b.sessions - a.sessions)[0]?.sport;
-  const subtitle = `${cardDate(`${recap.period.start}T00:00:00Z`)} – ${cardDate(`${recap.period.end}T00:00:00Z`)}${topSport ? ` · Top sport: ${topSport}` : ''}`;
+  const subtitle = `${cardDate(`${recap.period.start}T00:00:00Z`)} – ${cardDate(`${recap.period.end}T00:00:00Z`)}`;
+  const split = recapSportSplit(recap);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" viewBox="0 0 ${CARD_WIDTH} ${CARD_HEIGHT}">
   <defs>
     <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
@@ -333,6 +349,7 @@ export function recapCardSvg(
   </g>
   <text x="72" y="250" font-family="Manrope" font-weight="800" font-size="72" fill="#ffffff">${escapeXml(recapTitle(recap))}</text>
   <text x="72" y="300" font-family="DM Sans" font-weight="400" font-size="26" fill="#bdd99b">${escapeXml(subtitle)}</text>
+  ${split ? `<text x="72" y="342" font-family="DM Sans" font-weight="400" font-size="24" fill="#cde6ad">${escapeXml(split)}</text>` : ''}
   ${metrics
     .map(
       (metric, index) => `<g transform="translate(${72 + index * metricWidth} 392)">

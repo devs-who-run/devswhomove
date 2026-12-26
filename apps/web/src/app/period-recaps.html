@@ -58,6 +58,32 @@
             <dd>{{ recap.longestStreak | number }} <small>days</small></dd>
           </div>
         </dl>
+        @if (sportSplit(recap); as split) {
+          @if (split.length) {
+            <h3 class="split-heading">By activity type</h3>
+            <ul class="sport-split">
+              @for (entry of split; track entry.sport) {
+                <li>
+                  <div class="split-row">
+                    <strong>{{ entry.sport }}</strong>
+                    <span class="split-percent">{{ entry.percent | number: '1.0-0' }}%</span>
+                  </div>
+                  <div class="split-bar" aria-hidden="true">
+                    <span [style.width.%]="entry.percent"></span>
+                  </div>
+                  <span class="split-detail"
+                    >{{ entry.sessions | number }}
+                    {{ entry.sessions === 1 ? 'session' : 'sessions' }}
+                    @if (entry.distanceKm > 0) {
+                      · {{ entry.distanceKm | number: '1.0-1' }} km
+                    }
+                    · {{ entry.minutes / 60 | number: '1.0-1' }} h</span
+                  >
+                </li>
+              }
+            </ul>
+          }
+        }
         @if (!state[kind]().showCard) {
           <button type="button" class="share-action" (click)="showCard(kind)">
             Create share card
