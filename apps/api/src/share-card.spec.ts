@@ -6,6 +6,7 @@ import {
   cardSvg,
   cardVersion,
   recapCardSvg,
+  recapSportSplit,
   recapMetrics,
   shareMeta,
   websiteShareTags,
@@ -106,7 +107,9 @@ describe('share card', () => {
   it('changes the card version when the logo changes', async () => {
     const version = await cardVersion(activity);
     vi.resetModules();
-    vi.doMock('../../web/public/brand/icon.svg?raw', () => ({ default: '<svg>Updated logo</svg>' }));
+    vi.doMock('../../web/public/brand/icon.svg?raw', () => ({
+      default: '<svg>Updated logo</svg>',
+    }));
     try {
       const updated = await import('./share-card');
       expect(await updated.cardVersion(activity)).not.toBe(version);
@@ -161,8 +164,57 @@ describe('share card', () => {
     expect(svg).toContain('2026 Wrapped');
     expect(svg).toContain('Ada &lt;Dev&gt;');
     expect(svg).toContain('@ada&amp;co');
-    expect(svg).toContain('Top sport: Running');
-    await initWasm(await readFile('../../node_modules/@resvg/resvg-wasm/index_bg.wasm')).catch(() => {});
+    expect(svg).toContain('Running 100%');
+    expect(svg).not.toContain('Top sport');
+    await initWasm(await readFile('../../node_modules/@resvg/resvg-wasm/index_bg.wasm')).catch(
+      () => {},
+    );
     expect(() => new Resvg(svg, {}).render().free()).not.toThrow();
+  });
+
+  it('summarises the activity type split by share of sessions', () => {
+    const totals = (
+      bySport: {
+        sport: 'Running' | 'Walking' | 'Cycling' | 'Tennis' | 'Swimming' | 'Strength';
+        sessions: number;
+      }[],
+    ) => ({
+      kind: 'wrapped' as const,
+      period: { start: '2026-01-01', end: '2026-12-26' },
+      partial: true,
+      totals: {
+        sessions: 0,
+        minutes: 0,
+        distanceKm: 0,
+        activeDays: 0,
+        bySport: bySport.map((entry) => ({ ...entry, minutes: 0, distanceKm: 0 })),
+      },
+      longestStreak: 0,
+      commits: null,
+      coverage: '',
+      commitCoverage: '',
+    });
+    expect(
+      recapSportSplit(
+        totals([
+          { sport: 'Running', sessions: 25 },
+          { sport: 'Walking', sessions: 62 },
+          { sport: 'Cycling', sessions: 13 },
+        ]),
+      ),
+    ).toBe('Walking 62% · Running 25% · Cycling 13%');
+    expect(
+      recapSportSplit(
+        totals([
+          { sport: 'Running', sessions: 300 },
+          { sport: 'Walking', sessions: 200 },
+          { sport: 'Cycling', sessions: 100 },
+          { sport: 'Tennis', sessions: 50 },
+          { sport: 'Swimming', sessions: 2 },
+          { sport: 'Strength', sessions: 1 },
+        ]),
+      ),
+    ).toBe('Running 46% · Walking 31% · Cycling 15% · Tennis 8% · +2 more');
+    expect(recapSportSplit(totals([]))).toBe('');
   });
 });

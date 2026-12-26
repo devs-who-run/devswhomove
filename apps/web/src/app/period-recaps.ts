@@ -58,6 +58,36 @@ export function recapSummary(recap: PeriodRecap, label: string): string {
   return `My ${label} on Devs Who Move: ${parts.join(', ')}.`;
 }
 
+export interface SportShare {
+  sport: string;
+  sessions: number;
+  distanceKm: number;
+  minutes: number;
+  /** Share of all sessions in the period, 0–100. */
+  percent: number;
+}
+
+/** Activity types by session count, largest first, with each one's share of sessions. */
+export function sportSplit(recap: PeriodRecap): SportShare[] {
+  const total = recap.totals.bySport.reduce((sum, entry) => sum + entry.sessions, 0);
+  if (!total) return [];
+  return [...recap.totals.bySport]
+    .filter((entry) => entry.sessions > 0)
+    .sort((a, b) => b.sessions - a.sessions || b.distanceKm - a.distanceKm)
+    .map((entry) => ({
+      sport: entry.sport,
+      sessions: entry.sessions,
+      distanceKm: entry.distanceKm,
+      minutes: entry.minutes,
+      percent: (entry.sessions / total) * 100,
+    }));
+}
+
+/** Whole-percent label; a share that would round to 0% shows as "<1%", matching the share card. */
+export function percentLabel(percent: number): string {
+  return percent > 0 && percent < 0.5 ? '<1%' : `${Math.round(percent)}%`;
+}
+
 const empty = (): RecapState => ({
   data: null,
   loading: false,
@@ -80,6 +110,8 @@ export class PeriodRecaps {
   readonly canNativeShare = typeof navigator !== 'undefined' && 'share' in navigator;
   readonly kinds: Kind[] = this.wrapped ? ['wrapped', 'monthly'] : ['monthly'];
   readonly monthName = monthLabel;
+  readonly sportSplit = sportSplit;
+  readonly percentLabel = percentLabel;
   month = this.months[0];
   readonly state = { monthly: signal(empty()), wrapped: signal(empty()) };
   readonly shareError = signal('');

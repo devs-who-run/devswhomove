@@ -7,7 +7,7 @@ import {
   monthlyPeriod,
   wrappedPeriod,
 } from '@devs-who-move/shared-models';
-import { PeriodRecaps, recapSummary } from './period-recaps';
+import { PeriodRecaps, percentLabel, recapSummary, sportSplit } from './period-recaps';
 
 const profile: Profile = {
   id: 'alice',
@@ -29,6 +29,33 @@ const recap = (kind: PeriodRecap['kind']): PeriodRecap => ({
   commits: 1200,
   coverage: 'Own recorded activities.',
   commitCoverage: 'Public commits only.',
+});
+
+describe('sportSplit', () => {
+  it('orders activity types by sessions with their share', () => {
+    const split = sportSplit({
+      ...recap('wrapped'),
+      totals: {
+        ...recap('wrapped').totals,
+        bySport: [
+          { sport: 'Running', sessions: 1, minutes: 30, distanceKm: 5 },
+          { sport: 'Walking', sessions: 3, minutes: 90, distanceKm: 9 },
+          { sport: 'Tennis', sessions: 0, minutes: 0, distanceKm: 0 },
+        ],
+      },
+    });
+    expect(split.map((entry) => [entry.sport, entry.percent])).toEqual([
+      ['Walking', 75],
+      ['Running', 25],
+    ]);
+    expect(sportSplit(recap('wrapped'))).toEqual([]);
+  });
+
+  it('labels shares that round to zero as <1%, like the share card', () => {
+    expect(percentLabel(100 / 300)).toBe('<1%');
+    expect(percentLabel(0.5)).toBe('1%');
+    expect(percentLabel(46.6)).toBe('47%');
+  });
 });
 
 describe('recap periods', () => {

@@ -80,6 +80,44 @@
   margin: 0;
   font: 700 22px var(--heading);
 }
+.split-heading {
+  font: 700 13px var(--heading);
+  margin: 16px 0 8px;
+}
+.sport-split {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px 24px;
+}
+.split-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.split-percent {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.split-bar {
+  height: 6px;
+  margin: 4px 0;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.split-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #8fcf6e;
+}
+.split-detail {
+  color: var(--muted);
+  font-size: 12px;
+}
 .recap-preview {
   display: block;
   width: 100%;
