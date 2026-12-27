@@ -133,9 +133,14 @@ input {
 }
 .profile-activity-actions > .text-button {
   font-size: 12px;
+  white-space: nowrap;
 }
+/* A label, so reset the form-label styles it would otherwise pick up. */
 .photo-action {
   position: relative;
+  margin: 0;
+  font-weight: 550;
+  color: #3e6042;
   cursor: pointer;
 }
 .photo-action.disabled {
@@ -189,6 +194,11 @@ input {
   .profile-activity-actions {
     flex-basis: 100%;
     flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
   }
   .profile-activity {
     flex-wrap: wrap;
@@ -201,9 +211,13 @@ input {
   .section-top h2 {
     font-size: 14px;
   }
+  .section-top {
+    flex-wrap: wrap;
+  }
   .profile-activity {
     padding: 16px;
     gap: 12px;
+    align-items: flex-start;
   }
   .activity-sport-icon {
     width: 35px;
@@ -223,7 +237,7 @@ input {
   .profile-activity-metric {
     align-self: flex-start;
   }
-  label {
+  label:not(.text-button) {
     font-size: 12px;
   }
   input {
