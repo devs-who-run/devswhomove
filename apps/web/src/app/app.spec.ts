@@ -1333,7 +1333,7 @@ describe('App', () => {
     expect(app.notice()).toBe('Activity logged. Every little move counts.');
     expect(app.editor.photo()).toBeNull();
     fixture.detectChanges();
-    const image = fixture.nativeElement.querySelector('.activity-photo') as HTMLImageElement;
+    const image = fixture.nativeElement.querySelector('.activity-photo-image') as HTMLImageElement;
     expect(image.getAttribute('src')).toBe(photoUrl);
   });
 
