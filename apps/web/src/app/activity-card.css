@@ -122,7 +122,8 @@
 }
 .activity-photo-image {
   display: block;
-  max-width: 100%;
+  width: 100%;
+  height: auto;
   max-height: 360px;
   object-fit: contain;
 }
