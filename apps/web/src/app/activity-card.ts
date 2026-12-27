@@ -55,12 +55,15 @@ const IMPORT_LABELS: Record<string, string> = {
       <h3>{{ activity().title }}</h3>
       <p class="activity-notes">{{ activity().notes }}</p>
       @if (activity().photo) {
-        <img
-          class="activity-photo"
-          [src]="activity().photo"
-          [alt]="'Photo from ' + activity().title"
-          loading="lazy"
-        />
+        <div class="activity-photo">
+          <img class="activity-photo-backdrop" [src]="activity().photo" alt="" loading="lazy" />
+          <img
+            class="activity-photo-image"
+            [src]="activity().photo"
+            [alt]="'Photo from ' + activity().title"
+            loading="lazy"
+          />
+        </div>
       }
       @if (activity().routeVisibility) {
         <figure class="activity-route">
